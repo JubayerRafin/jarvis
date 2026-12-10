@@ -197,6 +197,15 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
         routes["prep"] = lambda c: boss.prep.prep(_rest(c))
         routes["practice"] = lambda c: boss.prep.practice(_rest(c))
         routes["study_plan"] = lambda c: boss.prep.study_plan(_rest(c))
+    if boss.files is not None:
+        lib = boss.files
+        routes.update({
+            "files": lambda c: lib.list(_str_arg(c, 0)),
+            "file": lambda c: lib.show(_int_arg(c)),
+            "file_search": lambda c: lib.search(" ".join(c.args or [])),
+            "file_move": lambda c: lib.move(_int_arg(c), _str_arg(c, 1)),
+            "file_delete": lambda c: lib.request_delete(_int_arg(c)),
+        })
     if boss.review is not None:
         routes["review_pr"] = lambda c: boss.review.review(_str_arg(c, 0), _str_arg(c, 1))
     if boss.health is not None:
@@ -239,6 +248,22 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
         log.error("telegram handler error", exc_info=context.error)
 
     app.add_handler(MessageHandler(only_owner & filters.TEXT & ~filters.COMMAND, on_text))
+
+    if boss.files is not None:
+        async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+            msg = update.effective_message
+            problem = boss.files.problem()
+            if problem:
+                await notifier.send(problem)
+                return
+            doc = msg.document
+            if doc.file_size and doc.file_size > boss.files.cfg.max_bytes:
+                await notifier.send("That file is too large for a Telegram bot to download (20 MB).")
+                return
+            data = bytes(await (await doc.get_file()).download_as_bytearray())
+            await notifier.send(await boss.files.ingest(doc.file_name or "file", data, msg.caption or ""))
+
+        app.add_handler(MessageHandler(only_owner & filters.Document.ALL, on_document))
     app.add_handler(CallbackQueryHandler(on_button, pattern=r"^appr:\d+:(yes|no)$"))
     app.add_error_handler(on_error)
     return app

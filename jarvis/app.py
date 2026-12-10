@@ -55,6 +55,8 @@ from .timeutil import parse_iso, utcnow
 from .workers.base import WorkerContext
 from .workers.devteam import DevTeamWorker
 from .workers.fiverr import FiverrWorker
+from .files.library import FileLibrary
+from .files.library import manifest as files_manifest
 from .prep import PrepCommands
 from .workers.applications import ApplicationsWorker
 from .workers.coach import CoachWorker
@@ -180,6 +182,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     plugins.register(applications_manifest())
     plugins.register(review_manifest())
     plugins.register(prep_manifest())
+    plugins.register(files_manifest())
     for writer_manifest in writer_manifests():
         plugins.register(writer_manifest)
     register_core_actions(approvals, queue, memory)
@@ -245,6 +248,8 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     boss.jobs = JobCommands(job_tracker, job_watch)
     boss.applications = ApplicationCommands(app_helper)
     boss.prep = PrepCommands(ctx, plugins, job_tracker.store)
+    boss.files = FileLibrary(ctx, db, plugins, settings.data_path / "files", now)
+    boss.files.register_actions(approvals)
     services.applications_helper = app_helper
 
     async def job_watch_run(job: Job, late) -> None:

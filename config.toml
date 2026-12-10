@@ -239,5 +239,11 @@ max_diff_chars = 60000        # larger diffs are cut off (the report says so)
 [portfolio]
 repo = ""                     # your profile repository; empty = JubayerRafin/JubayerRafin
 
+# Files and notes: documents you send to the bot. Off until /plugin_approve files read.
+[files]
+max_bytes = 20000000          # Telegram's bot download limit is 20 MB
+summarize = true              # cheap-model summary, folder and tags (~$0.002); reads up to summary_chars
+summary_chars = 20000
+
 [telegram]
 max_message_chars = 3500

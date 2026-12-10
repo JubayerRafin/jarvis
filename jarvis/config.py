@@ -229,6 +229,12 @@ class PortfolioConfig(BaseModel):
     repo: str = ""   # profile repository; empty = <github owner>/<github owner>
 
 
+class FilesConfig(BaseModel):
+    max_bytes: int = Field(default=20_000_000, ge=1000)   # Telegram bots can download up to 20 MB
+    summarize: bool = True
+    summary_chars: int = Field(default=20000, ge=1000)   # how much text the summary reads
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -256,6 +262,7 @@ class Settings(BaseModel):
     jobs: JobsConfig = Field(default_factory=JobsConfig)
     code_review: CodeReviewConfig = Field(default_factory=CodeReviewConfig)
     portfolio: PortfolioConfig = Field(default_factory=PortfolioConfig)
+    files: FilesConfig = Field(default_factory=FilesConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 
