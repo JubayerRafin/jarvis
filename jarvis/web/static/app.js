@@ -37,6 +37,9 @@ const RISK = { irreversible: "can't be undone", outward: "goes public", spend: "
   read_only: "safe", reversible: "safe" };
 const MILESTONE = { planned: "planned", awaiting_start: "needs your OK", in_progress: "building", awaiting_pr: "needs your OK",
   pr_open: "ready for review", needs_changes: "needs changes", skipped: "skipped" };
+const EVENTS = { created: "created", running: "started", done: "finished", failed: "failed", cancelled: "stopped",
+  queued: "back in line", needs_input: "asked you", awaiting_approval: "asked for your OK", blocked_budget: "paused · budget",
+  tier: "model changed" };
 const nice = (map, key) => map[key] || String(key || "").replace(/_/g, " ");
 const clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
 const usd = (x) => (x == null ? "—" : x < 0.01 ? `$${Number(x).toFixed(4)}` : `$${Number(x).toFixed(2)}`);
@@ -273,13 +276,13 @@ function approvalItem(a) {
       h("button", { class: "btn go", text: "Yes, do it", onclick: () => act(`/api/approvals/${a.id}`, { approve: true }) }),
       h("button", { class: "btn stop", text: "No", onclick: () => act(`/api/approvals/${a.id}`, { approve: false }) })));
 }
-function bars(rows, key = "cost") {
+function bars(rows, key = "cost", label = (n) => n) {
   const max = Math.max(...rows.map((r) => r.cap || r[key] || 0), 0.0001);
   return h("div", { class: "bars" }, rows.map((r) => {
     const fill = h("div", { class: "fill" }); fill.style.width = `${Math.min(100, ((r[key] || 0) / max) * 100)}%`;
     return h("div", { class: "bar" },
-      h("div", { class: "lbl" }, h("span", { text: (r.name || "").replace("claude-", "") }),
-        h("span", { class: "muted", text: `${usd(r[key])}${r.cap ? ` / ${usd(r.cap)}` : ""}${r.calls ? ` · ${r.calls} calls` : ""}` })),
+      h("div", { class: "lbl" }, h("span", { text: label((r.name || "").replace("claude-", "")) }),
+        h("span", { class: "muted", text: `${usd(r[key])}${r.cap ? ` of ${usd(r.cap)}` : ""}${r.calls ? ` · ${r.calls} ${r.calls === 1 ? "call" : "calls"}` : ""}` })),
       h("div", { class: "track" }, fill));
   }));
 }
@@ -444,7 +447,8 @@ async function opsView(root) {
 }
 async function taskDetail(root, id) {
   const t = await api(`/api/tasks/${id}`);
-  const tierSel = h("select", { class: "field" }, ["haiku", "sonnet", "opus"].map((v) => h("option", { value: v, text: v })));
+  const tierSel = h("select", { class: "field" }, [["haiku", "Haiku · cheapest"], ["sonnet", "Sonnet · balanced"],
+    ["opus", "Opus · strongest"]].map(([v, label]) => h("option", { value: v, text: label })));
   root.append(h("div", { class: "grid" },
     panel(`Task #${t.id}`, "span-8",
       h("div", { class: "row" }, h("span", { class: "title", text: t.title }), h("span", { class: "tag", text: nice(TASK_STATUS, t.status) })),
@@ -460,8 +464,8 @@ async function taskDetail(root, id) {
         h("a", { class: "btn", href: "#/ops", text: "Back" })),
       h("h2", { text: "History" }),
       h("div", { class: "list" }, t.events.map((e) => h("div", { class: "item" }, h("div", { class: "row" },
-        h("span", { class: "tag dim", text: e.event }), h("span", { class: "meta", text: dayTime(e.created_at) })),
-        e.detail ? h("div", { class: "meta", text: e.detail }) : null))))));
+        h("span", { class: "tag dim", text: nice(EVENTS, e.event) }), h("span", { class: "meta", text: dayTime(e.created_at) })),
+        e.detail && !e.detail.startsWith("status=") ? h("div", { class: "meta", text: e.detail }) : null))))));
 }
 
 async function spendView(root) {
@@ -484,7 +488,7 @@ async function spendView(root) {
       stat(usd(d.spent), "Spent"), stat(usd(d.cap), "Monthly limit"), stat(`${pct.toFixed(1)}%`, "Used"),
       stat(usd(d.forecast), "By month end"), stat(usd(Math.max(0, d.cap - d.spent)), "Left"))),
     panel("Last 30 days", "span-12 chart", d.daily.length ? chart : h("div", { class: "empty", text: "No spend yet." })),
-    panel("By helper", "span-6", d.by_agent.length ? bars(d.by_agent) : h("div", { class: "empty", text: "No spend yet." })),
+    panel("By helper", "span-6", d.by_agent.length ? bars(d.by_agent, "cost", (n) => nice(NAMES, n)) : h("div", { class: "empty", text: "No spend yet." })),
     panel("By model", "span-6", d.by_model.length ? bars(d.by_model) : h("div", { class: "empty", text: "No spend yet." })),
     panel("Most expensive tasks", "span-12", h("div", { class: "scroll-x" }, h("table", { class: "data" },
       h("tr", {}, ["Task", "Helper", "Cost"].map((x) => h("th", { text: x }))),

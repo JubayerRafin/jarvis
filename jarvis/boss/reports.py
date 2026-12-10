@@ -58,9 +58,15 @@ def task_detail(task: Task, events: list[dict]) -> str:
     return "\n".join(lines)
 
 
+RISK_WORDS = {"irreversible": "can't be undone", "outward": "goes public", "spend": "costs money",
+              "sensitive": "changes your calendar"}
+
+
 def approval_text(a: Approval) -> str:
-    return (f"🔐 Approval #{a.id} needed ({a.risk})\n{a.summary}\n"
-            f"Requested by {a.requested_by}. Expires {a.expires_at[:16].replace('T', ' ')} UTC.")
+    who = a.requested_by.split(" ")[0]
+    who = {"boss": "JARVIS", "general": "Assistant", "schedule": "Calendar", "devteam": "Dev team"}.get(who, who.title())
+    return (f"🔐 Approval #{a.id} needs your OK · {RISK_WORDS.get(a.risk, a.risk)}\n{a.summary}\n"
+            f"Asked by {who}. Expires {a.expires_at[:16].replace('T', ' ')} UTC.")
 
 
 def approval_buttons(approval_id: int) -> Buttons:

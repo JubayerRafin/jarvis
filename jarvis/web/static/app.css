@@ -75,7 +75,7 @@ a { color: var(--cyan); }
 .clock .d { font-size: 14px; color: var(--muted); margin-top: 4px; }
 
 /* ---------- panels ---------- */
-.grid { display: grid; gap: 18px; grid-template-columns: repeat(12, 1fr); }
+.grid { display: grid; gap: 18px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .panel {
   position: relative; background: var(--panel); border: 1px solid var(--line); padding: 18px 20px 20px;
   clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
@@ -204,7 +204,7 @@ table.data td { border-bottom: 1px solid rgba(62, 232, 255, 0.07); padding: 11px
 table.data tr:hover td { background: rgba(62, 232, 255, 0.04); }
 .scroll-x { overflow-x: auto; }
 
-.pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
 .lane h3 { margin: 0 0 10px; font-size: 16px; color: var(--cyan-soft); font-weight: 600; }
 .card { border: 1px solid var(--line); padding: 12px 14px; margin-bottom: 10px; background: rgba(62, 232, 255, 0.04); }
 .card .t { font-weight: 600; font-size: 17px; } .card .m { font-size: 14px; color: var(--muted); }
@@ -227,7 +227,10 @@ table.data tr:hover td { background: rgba(62, 232, 255, 0.04); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 @media (max-width: 720px) {
-  .shell { grid-template-columns: 1fr; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .top { gap: 8px 14px; }
+  .clock { margin-left: 0; text-align: left; width: 100%; }
+  .hero .line { font-size: 16px; }
   .rail { position: fixed; bottom: 0; top: auto; height: auto; width: 100%; flex-direction: row; overflow-x: auto; border-right: 0; border-top: 1px solid var(--line); padding: 4px 6px; z-index: 20; }
   .rail .mark, .rail .spacer { display: none; }
   .rail a { flex: 0 0 68px; font-size: 11px; }

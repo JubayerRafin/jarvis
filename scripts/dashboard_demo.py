@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 import secrets
 import sys
 import tempfile
@@ -54,10 +55,15 @@ def seed(s) -> None:
                      " cost_usd, month, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
                      (agent, "task", model, model, 20000, 3000, cost, s.budget.month_key(),
                       iso(now - timedelta(days=days_ago))))
-    t = s.queue.create("Novelty check: layout-preserving PPTX translation", "x", owner_agent="research", tier="standard")
+    t = s.queue.create("Novelty check: layout-preserving PPTX translation",
+                       "Check whether layout-preserving translation of PowerPoint slides with PII redaction is new. "
+                       "Search recent papers first, list the closest prior work with links, and suggest buildable "
+                       "contributions for the TransformX paper.", owner_agent="research", tier="standard")
     s.queue.claim_next()
-    s.queue.create("Draft reply to buyer Sam", "x", owner_agent="fiverr", tier="standard")
-    q = s.queue.create("Plan the week", "x", owner_agent="schedule", status="needs_input", question="Which day is your exam?")
+    s.queue.create("Draft reply to buyer Sam", "Sam wants a Python scraper with CSV export and retries. Draft a "
+                   "friendly reply with a price and delivery time.", owner_agent="fiverr", tier="standard")
+    q = s.queue.create("Plan the week", "Plan next week around the exam, the paper deadline and two internship "
+                       "applications.", owner_agent="schedule", status="needs_input", question="Which day is your exam?")
     s.budget.record_call(agent="research", purpose="task", requested_model="claude-sonnet-5-5", model="claude-sonnet-5-5",
                          usage=TokenUsage(30000, 4000), cost_usd=0.1, task_id=t.id)
     s.memory.add("decision", "Paper venue", "Target EMNLP 2027 for TransformX.")
@@ -105,7 +111,8 @@ async def main() -> None:
         token = secrets.token_urlsafe(32)
         s.db.execute("INSERT INTO web_sessions (token_hash, created_at, expires_at, last_seen) VALUES (?,?,?,?)",
                      (hashlib.sha256(token.encode()).hexdigest(), iso(utcnow()), iso(utcnow() + timedelta(days=1)), iso(utcnow())))
-        response = web.HTTPFound("/")
+        page = request.query.get("to", "hud")
+        response = web.HTTPFound("/#/" + (page if re.fullmatch(r"[a-z0-9/]{1,30}", page) else "hud"))
         response.set_cookie(COOKIE, token, httponly=True, samesite="Strict", path="/")
         raise response
 
