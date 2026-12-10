@@ -66,6 +66,13 @@ def _str_arg(context: ContextTypes.DEFAULT_TYPE, index: int) -> str:
     return args[index] if len(args) > index else ""
 
 
+def _rest(context: ContextTypes.DEFAULT_TYPE) -> str:
+    """Everything after the command, with line breaks kept."""
+    raw = context.chat_data.get("_raw_text", "") if context.chat_data is not None else ""
+    parts = raw.split(maxsplit=1)
+    return parts[1] if len(parts) > 1 else ""
+
+
 def build_application(token: str, allowed_chat_id: int, boss: Boss,
                       notifier: TelegramNotifier) -> Application:
     app = ApplicationBuilder().token(token).build()
@@ -73,6 +80,8 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
 
     def command(fn: Callable[[ContextTypes.DEFAULT_TYPE], Awaitable[str] | str]):
         async def handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+            if context.chat_data is not None and update.effective_message is not None:
+                context.chat_data["_raw_text"] = update.effective_message.text or ""
             try:
                 out = fn(context)
                 if hasattr(out, "__await__"):
@@ -93,7 +102,7 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
         "retry": lambda c: boss.retry(_int_arg(c)),
         "tier": lambda c: boss.set_tier(_int_arg(c), _str_arg(c, 1)),
         "delete_task": lambda c: boss.delete_task(_int_arg(c)),
-        "note": lambda c: boss.add_note(text_after(c)),
+        "note": lambda c: boss.add_note(_rest(c) or text_after(c)),
         "search": lambda c: boss.search_text(text_after(c)),
         "forget": lambda c: boss.forget(_int_arg(c)),
         "approvals": lambda c: boss.approvals_text(),
@@ -129,6 +138,15 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
         })
     if boss.research is not None:
         routes["papers"] = lambda c: boss.research.papers(" ".join(c.args or []))
+    if boss.fiverr is not None:
+        fv = boss.fiverr
+        routes.update({
+            "fiverr_profile": lambda c: fv.profile(_rest(c)),
+            "drafts": lambda c: fv.list(),
+            "draft": lambda c: fv.show(_int_arg(c)),
+            "draft_sent": lambda c: fv.mark(_int_arg(c), "sent"),
+            "draft_discard": lambda c: fv.mark(_int_arg(c), "discarded"),
+        })
     for name, fn in routes.items():
         app.add_handler(CommandHandler(name, command(fn), filters=only_owner))
 

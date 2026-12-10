@@ -126,6 +126,13 @@ class ToolPrices(BaseModel):
     web_search_per_1000: float = Field(default=10.0, ge=0)
 
 
+class FiverrConfig(BaseModel):
+    gig_title_max: int = 80
+    gig_description_max: int = 1200
+    profile_description_max: int = 600
+    message_max: int = 1500
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -144,6 +151,7 @@ class Settings(BaseModel):
     github: GitHubConfig = Field(default_factory=GitHubConfig)
     research: ResearchConfig = Field(default_factory=ResearchConfig)
     tool_prices: ToolPrices = Field(default_factory=ToolPrices)
+    fiverr: FiverrConfig = Field(default_factory=FiverrConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 

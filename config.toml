@@ -139,6 +139,14 @@ web_fetch_tool = "web_fetch_20260318"
 [tool_prices]
 web_search_per_1000 = 10.0
 
+# Fiverr agent is draft-only. Length limits used to warn on drafts;
+# check Fiverr's current limits and edit here if they change.
+[fiverr]
+gig_title_max = 80
+gig_description_max = 1200
+profile_description_max = 600
+message_max = 1500
+
 [workers]
 concurrency = 1             # tasks run one at a time
 poll_seconds = 2.0
