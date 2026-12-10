@@ -16,10 +16,10 @@ You ── Telegram ── Boss ─┬─ Task queue      (SQLite: status, owner
                          ├─ Budget gate     (monthly cap, 70% / 90% warnings)
                          ├─ Plug-in layer   (off until approved, read before write)
                          ├─ Scheduler       (reminders, daily briefing)
-                         └─ Workers         (general, schedule)
+                         └─ Workers         (general, schedule, github)
 ```
 
-Status: **Phase 1** done; **Phase 2** in progress (schedule manager built).
+Status: **Phase 1** done; **Phase 2** in progress (schedule and GitHub managers built).
 See [BACKLOG.md](BACKLOG.md) for what comes next.
 
 ---
@@ -171,6 +171,57 @@ These commands never call a model, so they cost nothing:
 
 Categories: project, paper, fiverr, internship, study, personal, other.
 
+### GitHub manager
+
+The github worker reads your repositories and proposes changes. It can open a
+**draft** pull request from a new branch, create an issue, or comment, and
+each of those waits for your Approve button. It has no way to merge,
+force-push, delete branches or repositories, or write to `main`, `master` or
+a repository's default branch.
+
+**Set up access (read-only first):**
+
+1. On GitHub: Settings → Developer settings → Personal access tokens →
+   Fine-grained tokens → Generate new token. Resource owner: your account.
+   Repository access: *only select repositories*. Permissions, all **Read**:
+   Metadata, Contents, Issues, Pull requests, Actions, Commit statuses.
+2. Put it in `GITHUB_TOKEN` (`.env` locally, `/etc/jarvis/jarvis.env` on the
+   server) and restart.
+3. In Telegram: `/plugin_approve github read`.
+
+**Later, to let it propose changes:** edit the token so Contents, Issues and
+Pull requests are **Read and write**, then send `/plugin_approve github write`.
+Every single proposal still shows what will happen (repo, new branch, files,
+commit message, author) and waits for Approve. Draft pull requests work on
+public repositories; private ones need a paid GitHub plan.
+
+**Ask in plain words**, for example "update my profile README with the JARVIS
+project" or "fix issue 3 in jarvis". Code work runs on the strong model
+(about $0.40); for small doc changes start with `use sonnet` (about $0.05).
+
+**No AI credit, enforced in three places:**
+
+- Every commit JARVIS makes uses `[github] author_name` and `author_email`
+  from `config.toml`, and every outgoing text (commit message, file contents,
+  pull request, issue, comment) is scanned before it is sent. Anything that
+  credits an AI assistant is refused.
+- `/gh_audit <repo>` checks a repository's recent commits and pull requests.
+- Your local clones: `python scripts/install_hooks.py <path-to-repo>` adds the
+  same commit-msg and pre-push checks to any other repository.
+
+These commands are read-only and never call a model (no cost):
+
+| Command | What it does |
+|---|---|
+| `/gh_repos` | Your repositories |
+| `/gh_issues <repo>` | Open issues |
+| `/gh_take <repo> <issue>` | Turn an issue into a task for the github worker |
+| `/gh_ci <repo> [branch]` | CI status of a branch (default branch if empty) |
+| `/gh_audit <repo>` | Check recent commits and pull requests for AI attribution |
+
+A repo can be written as `jarvis` (your account, from `[github] owner`) or
+`owner/name`.
+
 ---
 
 ## 4. Costs and the budget
@@ -210,6 +261,8 @@ Typical prices (see `config.toml` for the exact rates):
 | Boss reading a message | triage (Haiku) | under $0.001 |
 | Morning briefing with suggested plan | cheap (Haiku) | about $0.002 |
 | Schedule request in plain words | cheap (Haiku) | about $0.002 |
+| GitHub doc change, e.g. a README edit | standard (Sonnet, with `use sonnet`) | about $0.05 |
+| GitHub issue or code change as a draft PR | strong (Opus) | about $0.40 |
 | Routine task | cheap (Haiku) | about $0.002 |
 | Drafting or analysis | standard (Sonnet) | about $0.06 |
 | Hard coding or paper reasoning | strong (Opus) | about $0.40 |
@@ -290,7 +343,9 @@ actions never run without your explicit approval; approvals expire after
 
 `hooks/commit-msg` and `hooks/pre-push` run `scripts/attribution_scan.py`,
 which blocks commits and pushes that contain AI-assistant credit lines,
-co-author trailers or assistant identities. Enable them in every clone:
+co-author trailers or assistant identities. The rules live in
+`jarvis/attribution.py` and are shared with the GitHub client. Enable the
+hooks in every clone of this repo:
 
 ```bash
 git config core.hooksPath hooks
@@ -309,10 +364,12 @@ jarvis/
   boss/                boss logic, triage, reports, Telegram layer
   core/                db + migrations, queue, router, budget, approval, memory, llm, scheduler
   schedule/            local calendar, schedule service, briefing, commands, Google interface
+  github/              GitHub client with guardrails, plug-in, commands
+  attribution.py       AI-attribution rules (hooks and GitHub client)
   workers/             worker interface, tool-loop base, general and schedule workers, pool
   plugins/             plug-in registry and the example clock plug-in
   app.py, __main__.py  wiring and entry point
-scripts/               attribution scanner
+scripts/               attribution scanner, hook installer for other repos
 hooks/                 git hooks
 deploy/                setup, systemd unit, restart, update, backup, CLI
 tests/                 unit and smoke tests (mocked model and Telegram)

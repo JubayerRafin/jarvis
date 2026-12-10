@@ -21,8 +21,8 @@ until approved. Each plug-in is added only after approval, read-only first.
 - [ ] Student-projects team (one project at a time)
 - [ ] Research/paper agent for TransformX (novelty checked newest to oldest)
 - [x] Schedule manager (daily plan, deadlines, reminders, morning briefing; Google Calendar behind a plug-in, local fallback first)
-- [ ] GitHub manager (issues as tasks, branches, draft PRs only, CI status, portfolio, backup)
-- [ ] No visible AI contributor across all managed repos (settings + pre-push scan)
+- [x] GitHub manager (issues as tasks, branches, draft PRs only, CI status, portfolio updates). GitHub backup comes with Phase 3 auto-backup.
+- [x] No visible AI contributor across all managed repos (settings, commit identity, outgoing-text scan, hooks installer, /gh_audit)
 
 ## Phase 3: System health
 
