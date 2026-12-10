@@ -256,6 +256,32 @@ engines", "what changed in EU AI rules this year?", "is my idea of X new?".
 - `/papers <keywords>`: a quick paper list, newest first, with no model and
   no cost.
 
+### Research scout (plug-in)
+
+A daily check for **new** papers on topics you watch, for example your
+paper's area, a technique you use, or a competitor's work.
+
+1. `/plugin_approve papers read` and `/plugin_approve scout read`. The scout
+   is off until both are approved.
+2. `/scout_add layout-preserving document translation` (up to 10 topics).
+3. Every day at 07:30 (`[scout] time`) it searches arXiv and Semantic
+   Scholar, keeps papers from the last 7 days that it has not shown you
+   before, and asks the cheap model once per topic to keep only the relevant
+   ones with one line on why each matters. You get one message, and only when
+   something is new. Results are also saved to memory, so `/search` finds
+   them later.
+
+| Command | What it does |
+|---|---|
+| `/scout_add <topic>` | Watch a topic |
+| `/scout` | Watched topics and how many papers were checked |
+| `/scout_remove <id>` | Stop watching (the history is kept) |
+| `/scout_now` | Run the check now |
+
+Cost: paper search is free, and ranking is about $0.002 per topic on days with
+new papers. Set `[scout] use_model = false` to get a plain list by date for
+free.
+
 ### Developer team
 
 A small professional team builds one project at a time, milestone by
@@ -370,6 +396,7 @@ Typical prices (see `config.toml` for the exact rates):
 | GitHub issue or code change as a draft PR | strong (Opus) | about $0.40 |
 | Research report: Sonnet lead, 3 Haiku readers, about 9 web searches | standard + cheap | about $0.15-0.25 |
 | Fiverr draft (offer, reply, gig or profile text) | standard (Sonnet) | about $0.03-0.06 |
+| Research scout, per topic on a day with new papers | cheap (Haiku) | about $0.002 |
 | Dev team: project plan | strong (Opus) | about $0.60 |
 | Dev team: one milestone with review | Opus + Sonnet | about $0.75 |
 | Dev team: small project of 4-6 milestones | mixed | about $4-6 (worst case about $15) |
@@ -521,7 +548,7 @@ jarvis/
   core/                db + migrations, queue, router, budget, approval, memory, llm, scheduler
   schedule/            local calendar, schedule service, briefing, commands, Google interface
   github/              GitHub client with guardrails, plug-in, commands
-  research/            web and paper search plug-ins, reader agents, /papers
+  research/            web and paper search plug-ins, reader agents, research scout, /papers
   fiverr/              draft store, seller profile, Fiverr rule checks, commands
   devteam/             projects, milestones, approvals and commands for the dev team
   health/              heartbeat and watchdog, health check, backups, weekly digest

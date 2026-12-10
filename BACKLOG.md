@@ -35,7 +35,7 @@ until approved. Each plug-in is added only after approval, read-only first.
 ## Phase 4: Plug-ins (each only after approval)
 
 - [ ] Email triage
-- [ ] Research scout for new TransformX-related papers
+- [x] Research scout: daily new papers on any watch topics (TransformX is one), ranked by the cheap model
 - [ ] Files and notes
 - [ ] Portfolio updater
 - [ ] Job/internship tracker
