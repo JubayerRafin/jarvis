@@ -218,5 +218,16 @@ max_per_topic = 5             # papers reported per topic per day
 max_topics = 10
 use_model = true              # one cheap call per topic with new papers (~$0.002) to rank and explain
 
+# Job and internship tracker. Off until /plugin_approve jobs read.
+# The job watch also needs /plugin_approve web read (paid web search).
+[jobs]
+remind_days = [3, 1]          # reminders before an application deadline, at 09:00
+follow_up_days = 14           # nudge to follow up after applying
+watch_time = "09:30"
+watch_days = ["Mon", "Thu"]   # job watch runs on these days
+watch_searches_per_query = 3  # web searches per saved search per run ($0.01 each)
+min_fit = 3                   # suggestions with a lower fit (1-5) are dropped
+max_queries = 5
+
 [telegram]
 max_message_chars = 3500

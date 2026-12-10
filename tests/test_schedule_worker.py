@@ -20,7 +20,7 @@ async def test_triage_routes_to_schedule_worker(services, backend, notifier):
     assert task.owner_agent == "schedule" and task.tier == "cheap"
     assert "queued for schedule" in notifier.texts[-1]
     schema = backend.calls[0]["output_config"]["format"]["schema"]
-    assert schema["properties"]["agent"]["enum"] == ["general", "schedule", "github", "research", "fiverr"]  # devteam is not routable
+    assert schema["properties"]["agent"]["enum"] == ["general", "schedule", "github", "research", "fiverr", "jobs"]  # devteam is not routable
     assert "schedule:" in backend.calls[0]["system"]
 
 

@@ -12,7 +12,7 @@ def build(cfg: ResearchConfig) -> PluginManifest:
     return PluginManifest(
         name="web",
         description="Web search ($0.01 per search) and page reading through the model API (read-only).",
-        agents=("research",),
+        agents=("research", "jobs"),
         tools=(
             ToolSpec("web_search", "Search the web.", {}, None,
                      server_tool={"type": cfg.web_search_tool, "name": "web_search",

@@ -195,6 +195,25 @@ class ScoutConfig(BaseModel):
         return self
 
 
+class JobsConfig(BaseModel):
+    remind_days: list[int] = Field(default_factory=lambda: [3, 1])
+    follow_up_days: int = Field(default=14, ge=1)
+    watch_time: str = "09:30"
+    watch_days: list[str] = Field(default_factory=lambda: ["Mon", "Thu"])
+    watch_searches_per_query: int = Field(default=3, ge=1, le=10)
+    min_fit: int = Field(default=3, ge=1, le=5)
+    max_queries: int = Field(default=5, ge=1, le=20)
+
+    @model_validator(mode="after")
+    def _check(self) -> "JobsConfig":
+        _check_hhmm(self.watch_time, "jobs.watch_time")
+        days = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+        self.watch_days = [d[:3].title() for d in self.watch_days]
+        if not set(self.watch_days) <= days:
+            raise ValueError("jobs.watch_days must be Mon..Sun")
+        return self
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -219,6 +238,7 @@ class Settings(BaseModel):
     health: HealthConfig = Field(default_factory=HealthConfig)
     digest: DigestConfig = Field(default_factory=DigestConfig)
     scout: ScoutConfig = Field(default_factory=ScoutConfig)
+    jobs: JobsConfig = Field(default_factory=JobsConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 

@@ -35,6 +35,9 @@ from .plugins import clock
 from .research import papers as papers_plugin
 from .research import web as web_plugin
 from .research.commands import ResearchCommands
+from .jobs.store import JobStore
+from .jobs.tracker import JobCommands, JobTracker, JobWatch
+from .jobs.tracker import manifest as jobs_manifest
 from .research.scout import Scout, ScoutCommands, ScoutStore
 from .research.scout import manifest as scout_manifest
 from .plugins.registry import PluginRegistry
@@ -46,6 +49,7 @@ from .timeutil import parse_iso, utcnow
 from .workers.base import WorkerContext
 from .workers.devteam import DevTeamWorker
 from .workers.fiverr import FiverrWorker
+from .workers.jobs import JobsWorker
 from .workers.general import GeneralWorker
 from .workers.github import GitHubWorker
 from .workers.research import ResearchWorker
@@ -80,11 +84,12 @@ class Services:
     backups: BackupManager | None = None
     digest: Digest | None = None
     scout: Scout | None = None
+    jobs: JobTracker | None = None
 
     def ensure_health_jobs(self) -> None:
         """Nightly backup and the daily digest check (it sends only on the configured weekday)."""
         for kind, hhmm in (("backup", self.settings.backup.time), ("digest", self.settings.digest.time),
-                           ("scout", self.settings.scout.time)):
+                           ("scout", self.settings.scout.time), ("jobwatch", self.settings.jobs.watch_time)):
             hour, _, minute = hhmm.partition(":")
             self.scheduler.ensure_daily(kind, int(hour), int(minute))
 
@@ -158,6 +163,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     paper_search = papers_plugin.PaperSearch(transport=papers_transport)
     plugins.register(papers_plugin.build(paper_search))
     plugins.register(scout_manifest())
+    plugins.register(jobs_manifest())
     register_core_actions(approvals, queue, memory)
     llm = LLMClient(backend, router, budget)
     calendar = LocalCalendar(db, settings.tz, now)
@@ -172,10 +178,12 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     ctx = WorkerContext(settings=settings, queue=queue, router=router, llm=llm, memory=memory,
                         approvals=approvals, plugins=plugins, notifier=notifier, now=now)
     drafts = DraftStore(db, now)
+    job_tracker = JobTracker(ctx, JobStore(db, now), schedule, KV(db, now), plugins)
     devteam = DevTeam(ctx, ProjectStore(db, now), github)
     devteam.register_actions(approvals)
     workers = {"general": GeneralWorker(), "schedule": ScheduleWorker(schedule), "github": GitHubWorker(),
-               "research": ResearchWorker(), "fiverr": FiverrWorker(drafts), "devteam": DevTeamWorker(devteam)}
+               "research": ResearchWorker(), "fiverr": FiverrWorker(drafts), "devteam": DevTeamWorker(devteam),
+               "jobs": JobsWorker(job_tracker)}
     pool = WorkerPool(ctx, budget, workers)
     boss = Boss(ctx, budget, {name: w.description for name, w in workers.items() if w.routable})
     briefing = Briefing(ctx, budget, schedule)
@@ -211,6 +219,15 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
             await notifier.send(services.digest.text())
 
     services.scout = Scout(ctx, ScoutStore(db, now), paper_search, plugins)
+    services.jobs = job_tracker
+    job_watch = JobWatch(job_tracker)
+    boss.jobs = JobCommands(job_tracker, job_watch)
+
+    async def job_watch_run(job: Job, late) -> None:
+        if now().astimezone(settings.tz).strftime("%a") in settings.jobs.watch_days:
+            message = await job_watch.run()
+            if message:
+                await notifier.send(message)
     boss.scout = ScoutCommands(services.scout)
 
     async def daily_scout(job: Job, late) -> None:
@@ -221,6 +238,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     scheduler.register("backup", nightly_backup)
     scheduler.register("digest", weekly_digest)
     scheduler.register("scout", daily_scout)
+    scheduler.register("jobwatch", job_watch_run)
     return services
 
 

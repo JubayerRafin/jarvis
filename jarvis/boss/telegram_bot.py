@@ -164,6 +164,25 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
             "scout_remove": lambda c: sc.remove(_int_arg(c)),
             "scout_now": lambda c: sc.now(),
         })
+    if boss.jobs is not None:
+        jb = boss.jobs
+
+        def job_status(c):
+            args = list(c.args or [])
+            note = _rest(c).split(maxsplit=2)[2] if len(args) > 2 else ""
+            return jb.status(_int_arg(c), _str_arg(c, 1), note)
+
+        routes.update({
+            "jobs": lambda c: jb.list(),
+            "job": lambda c: jb.show(_int_arg(c)),
+            "job_add": lambda c: jb.add(_rest(c)),
+            "job_status": job_status,
+            "career_profile": lambda c: jb.profile(_rest(c)),
+            "job_watch_add": lambda c: jb.watch_add(_rest(c)),
+            "job_watch": lambda c: jb.watch_list(),
+            "job_watch_remove": lambda c: jb.watch_remove(_int_arg(c)),
+            "job_watch_now": lambda c: jb.watch_now(),
+        })
     if boss.health is not None:
         hc = boss.health
         routes.update({
