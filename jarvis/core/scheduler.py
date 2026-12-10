@@ -103,7 +103,8 @@ class Scheduler:
         return candidate
 
     def ensure_daily(self, kind: str, hour: int, minute: int, payload: dict | None = None) -> Job:
-        existing = self.pending(kind)
+        """Create a daily job once. With a payload, one job per distinct payload (e.g. several daily slots)."""
+        existing = [j for j in self.pending(kind) if payload is None or j.payload == payload]
         if existing:
             return existing[0]
         return self.add(kind, self.next_local_time(hour, minute), payload, repeat="daily")

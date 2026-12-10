@@ -235,6 +235,20 @@ class FilesConfig(BaseModel):
     summary_chars: int = Field(default=20000, ge=1000)   # how much text the summary reads
 
 
+class EmailConfig(BaseModel):
+    check_times: list[str] = Field(default_factory=lambda: ["08:00", "13:00", "19:00"])
+    query: str = "newer_than:2d -category:promotions -category:social"
+    max_per_run: int = Field(default=40, ge=1, le=100)
+    include_body: bool = False      # False: only sender, subject and Gmail's short preview are read
+    body_chars: int = Field(default=1500, ge=200)
+
+    @model_validator(mode="after")
+    def _check(self) -> "EmailConfig":
+        for t in self.check_times:
+            _check_hhmm(t, "email.check_times")
+        return self
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -263,6 +277,7 @@ class Settings(BaseModel):
     code_review: CodeReviewConfig = Field(default_factory=CodeReviewConfig)
     portfolio: PortfolioConfig = Field(default_factory=PortfolioConfig)
     files: FilesConfig = Field(default_factory=FilesConfig)
+    email: EmailConfig = Field(default_factory=EmailConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 
@@ -326,6 +341,9 @@ class Secrets:
     telegram_bot_token: SecretStr | None
     telegram_allowed_chat_id: int | None
     github_token: SecretStr | None = None
+    gmail_client_id: str | None = None
+    gmail_client_secret: SecretStr | None = None
+    gmail_refresh_token: SecretStr | None = None
 
     @classmethod
     def from_env(cls) -> "Secrets":
@@ -343,4 +361,7 @@ class Secrets:
             telegram_bot_token=secret("TELEGRAM_BOT_TOKEN"),
             telegram_allowed_chat_id=chat_id,
             github_token=secret("GITHUB_TOKEN"),
+            gmail_client_id=os.environ.get("GMAIL_CLIENT_ID", "").strip() or None,
+            gmail_client_secret=secret("GMAIL_CLIENT_SECRET"),
+            gmail_refresh_token=secret("GMAIL_REFRESH_TOKEN"),
         )

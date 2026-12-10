@@ -56,6 +56,8 @@ from .workers.base import WorkerContext
 from .workers.devteam import DevTeamWorker
 from .workers.fiverr import FiverrWorker
 from .files.library import FileLibrary
+from .mail.triage import EmailCommands, EmailTriage
+from .mail.triage import manifest as email_manifest
 from .files.library import manifest as files_manifest
 from .prep import PrepCommands
 from .workers.applications import ApplicationsWorker
@@ -97,6 +99,7 @@ class Services:
     digest: Digest | None = None
     scout: Scout | None = None
     jobs: JobTracker | None = None
+    email: EmailTriage | None = None
     applications_helper: ApplicationHelper | None = None
     code_reviewer: CodeReviewer | None = None
 
@@ -107,6 +110,9 @@ class Services:
                            ("pr_review", self.settings.code_review.auto_time)):
             hour, _, minute = hhmm.partition(":")
             self.scheduler.ensure_daily(kind, int(hour), int(minute))
+        for slot in self.settings.email.check_times:
+            hour, _, minute = slot.partition(":")
+            self.scheduler.ensure_daily("email", int(hour), int(minute), {"at": slot})
 
     def ensure_briefing(self) -> Job:
         """Create the daily briefing job the first time; keeps your /briefing setting after that."""
@@ -162,7 +168,7 @@ def register_schedule_actions(approvals: ApprovalGate, schedule: ScheduleService
 def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
                    now: Callable[[], datetime] = utcnow, db: Database | None = None,
                    github_token: str | None = None, github_transport=None,
-                   papers_transport=None) -> Services:
+                   papers_transport=None, secrets: Secrets | None = None, gmail_transport=None) -> Services:
     db = db or Database(settings.db_path)
     db.migrate()
     queue = TaskQueue(db, now)
@@ -183,6 +189,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     plugins.register(review_manifest())
     plugins.register(prep_manifest())
     plugins.register(files_manifest())
+    plugins.register(email_manifest())
     for writer_manifest in writer_manifests():
         plugins.register(writer_manifest)
     register_core_actions(approvals, queue, memory)
@@ -250,6 +257,8 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     boss.prep = PrepCommands(ctx, plugins, job_tracker.store)
     boss.files = FileLibrary(ctx, db, plugins, settings.data_path / "files", now)
     boss.files.register_actions(approvals)
+    email_triage = EmailTriage(ctx, db, plugins, secrets, drafts, job_tracker.store, gmail_transport, now)
+    boss.email = EmailCommands(email_triage)
     services.applications_helper = app_helper
 
     async def job_watch_run(job: Job, late) -> None:
@@ -279,6 +288,14 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
             await notifier.send(message)
 
     scheduler.register("pr_review", auto_review)
+    services.email = email_triage
+
+    async def email_check(job: Job, late) -> None:
+        message = await email_triage.run()
+        if message:
+            await notifier.send(message)
+
+    scheduler.register("email", email_check)
     return services
 
 
@@ -323,7 +340,7 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
     notifier = TelegramNotifier(secrets.telegram_allowed_chat_id, settings.telegram.max_message_chars)
     github_token = secrets.github_token.get_secret_value() if secrets.github_token else None
     services = build_services(settings, AnthropicBackend(secrets.anthropic_api_key.get_secret_value()), notifier,
-                              github_token=github_token)
+                              github_token=github_token, secrets=secrets)
     app = build_application(token, secrets.telegram_allowed_chat_id, services.boss, notifier)
     notifier.bind(app.bot)
     async with app:
@@ -359,5 +376,6 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
         await app.stop()
     await services.github.aclose()
     await services.papers.aclose()
+    await services.email.aclose()
     services.db.close()
     end_run(settings.data_path)

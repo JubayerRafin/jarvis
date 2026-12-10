@@ -197,6 +197,14 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
         routes["prep"] = lambda c: boss.prep.prep(_rest(c))
         routes["practice"] = lambda c: boss.prep.practice(_rest(c))
         routes["study_plan"] = lambda c: boss.prep.study_plan(_rest(c))
+    if boss.email is not None:
+        em = boss.email
+        routes.update({
+            "inbox": lambda c: em.inbox(),
+            "email_reply": lambda c: em.reply(_rest(c)),
+            "email_done": lambda c: em.done(_int_arg(c)),
+            "email_check": lambda c: em.check(),
+        })
     if boss.files is not None:
         lib = boss.files
         routes.update({

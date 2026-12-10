@@ -245,5 +245,14 @@ max_bytes = 20000000          # Telegram's bot download limit is 20 MB
 summarize = true              # cheap-model summary, folder and tags (~$0.002); reads up to summary_chars
 summary_chars = 20000
 
+# Email triage (read-only Gmail). Off until /plugin_approve email read and the
+# GMAIL_* secrets are set (run scripts/gmail_auth.py once on your laptop).
+[email]
+check_times = ["08:00", "13:00", "19:00"]
+query = "newer_than:2d -category:promotions -category:social"   # Gmail search syntax
+max_per_run = 40
+include_body = false          # false: only sender, subject and Gmail's short preview are read
+body_chars = 1500             # if include_body: how much of each email is read
+
 [telegram]
 max_message_chars = 3500

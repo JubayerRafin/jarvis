@@ -9,5 +9,5 @@ set -a
 . /etc/jarvis/jarvis.env
 set +a
 cd "$APP_DIR"
-exec sudo -u jarvis --preserve-env=ANTHROPIC_API_KEY,TELEGRAM_BOT_TOKEN,TELEGRAM_ALLOWED_CHAT_ID,GITHUB_TOKEN \
+exec sudo -u jarvis --preserve-env=ANTHROPIC_API_KEY,TELEGRAM_BOT_TOKEN,TELEGRAM_ALLOWED_CHAT_ID,GITHUB_TOKEN,GMAIL_CLIENT_ID,GMAIL_CLIENT_SECRET,GMAIL_REFRESH_TOKEN \
     "$APP_DIR/.venv/bin/python" -m jarvis --config "$APP_DIR/config.toml" "${@:-check}"

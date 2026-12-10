@@ -42,6 +42,7 @@ Jobs: paste a posting and say "track this" · /job_add <text|link> · /jobs · /
 Applications (drafts only): /cv [text] · /apply <job id> [cv|cover|both|answer] [notes] · /app_docs [job id]
 Prep: /prep <job id> · /practice <job id|topic> [n] · /study_plan <goal>
 Health: /health · /digest · /backup_now · /backups · /restore_test
+Email (read-only Gmail): /inbox · /email_reply <id> [notes] · /email_done <id> · /email_check
 Files: send any document to save it · /files [folder] · /file <id> · /file_search <words>
   /file_move <id> <folder> · /file_delete <id>
 Memory: /note [kind] <text> · /search <words> · /forget <note id>
@@ -73,6 +74,7 @@ class Boss:
         self.writers = None   # WriterCommands, attached by the app
         self.prep = None      # PrepCommands, attached by the app
         self.files = None     # FileLibrary, attached by the app
+        self.email = None     # EmailCommands, attached by the app
 
     # ---- free-text messages ----------------------------------------------
     async def handle_message(self, text: str, reply_to_message_id: int | None = None) -> None:
