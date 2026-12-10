@@ -1,0 +1,264 @@
+# JARVIS
+
+A personal, task-based multi-agent system controlled from Telegram.
+
+One **boss** agent reads your messages, asks a clarifying question when needed,
+turns work into tasks, routes each task to the cheapest model that can do it
+well, and reports back with the price of every task. Agents do one task and
+stop; nothing runs continuously. Everything risky waits for your approval, and
+a budget gate keeps total API spend under a monthly cap.
+
+```
+You ── Telegram ── Boss ─┬─ Task queue      (SQLite: status, owner, cost, result)
+                         ├─ Model router    (cheap / standard / strong tiers)
+                         ├─ Memory          (notes with full-text search)
+                         ├─ Approval gate   (outward / irreversible / spend)
+                         ├─ Budget gate     (monthly cap, 70% / 90% warnings)
+                         ├─ Plug-in layer   (off until approved, read before write)
+                         └─ Workers         (Phase 1: general worker)
+```
+
+Status: **Phase 1** (core and boss). See [BACKLOG.md](BACKLOG.md) for later phases.
+
+---
+
+## 1. Run it locally
+
+Requires Python 3.12+ and git.
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt        # Windows: .venv\Scripts\pip
+git config core.hooksPath hooks                      # enable the attribution guard
+.venv/bin/python -m pytest                           # all tests; no keys or network needed
+cp .env.example .env                                 # then fill it in (never commit it)
+.venv/bin/python -m jarvis check                     # validates config and secrets
+.venv/bin/python -m jarvis                           # starts the bot
+```
+
+### Telegram setup (once)
+
+1. In Telegram, message **@BotFather**, send `/newbot`, and copy the token into
+   `TELEGRAM_BOT_TOKEN`.
+2. Leave `TELEGRAM_ALLOWED_CHAT_ID` empty and start JARVIS. It runs in
+   **setup mode**: send `/start` to your bot and it replies with your chat ID.
+3. Put that number in `TELEGRAM_ALLOWED_CHAT_ID`, add `ANTHROPIC_API_KEY`
+   (from console.anthropic.com), and restart. From now on the bot answers only
+   your chat and ignores everyone else.
+
+---
+
+## 2. Deploy to a VPS (Hetzner CX22, Ubuntu 24.04)
+
+The bot uses outbound long polling, so the server needs **no open ports**
+besides SSH. It keeps running when your laptop is off.
+
+1. **Create the server.** Hetzner Cloud: CX22, image Ubuntu 24.04, add your SSH
+   key. Optional but recommended: a Hetzner firewall allowing only port 22.
+2. **Get the code onto it.** Push this repo to a *private* GitHub repo, then on
+   the server:
+   ```bash
+   ssh root@YOUR_SERVER_IP
+   git clone https://github.com/YOUR_GITHUB_USERNAME/jarvis.git /opt/jarvis
+   ```
+   (For a private repo use a read-only deploy key or a fine-grained token with
+   read access. Alternatively copy the folder with `scp -r`.)
+3. **Install.**
+   ```bash
+   sudo bash /opt/jarvis/deploy/setup-ubuntu.sh
+   ```
+   This installs Python packages into `/opt/jarvis/.venv`, creates a locked-down
+   `jarvis` service user, creates `/etc/jarvis/jarvis.env` (mode 600), installs
+   and enables the systemd service, and turns on the firewall (SSH only).
+4. **Add secrets and start.**
+   ```bash
+   sudo nano /etc/jarvis/jarvis.env      # TELEGRAM_BOT_TOKEN, ANTHROPIC_API_KEY
+   sudo systemctl start jarvis           # setup mode: /start tells you your chat ID
+   sudo nano /etc/jarvis/jarvis.env      # TELEGRAM_ALLOWED_CHAT_ID
+   sudo bash /opt/jarvis/deploy/restart.sh
+   ```
+   You should get "Restarted" or task messages in Telegram, and `/help` works.
+
+**Day-to-day commands on the server**
+
+| What | Command |
+|---|---|
+| Restart (one command) | `sudo bash /opt/jarvis/deploy/restart.sh` |
+| Update to latest code | `sudo bash /opt/jarvis/deploy/update.sh` |
+| Live logs | `journalctl -u jarvis -f -o cat` |
+| Spend this month | `sudo bash /opt/jarvis/deploy/jarvis-cli.sh spend` |
+| Config and secrets check | `sudo bash /opt/jarvis/deploy/jarvis-cli.sh check` |
+| Backup now | `sudo bash /opt/jarvis/deploy/backup-now.sh` |
+
+systemd restarts the bot automatically if it crashes (`Restart=always`) and
+starts it on boot. Tasks that were running during a restart are re-queued.
+
+---
+
+## 3. Using the boss
+
+Send a task in plain words, for example *"Draft a 150-word abstract for the
+TransformX paper, deadline Friday"*. The boss replies with the task number, the
+model tier and an estimated cost, and later with the result and its actual cost:
+
+```
+✅ #12 Draft TransformX abstract
+sonnet-5-5 · 4.1K in / 900 out · $0.02 · month $3.40/$100.00
+<result>
+```
+
+If something essential is missing, you get a ❓ question. **Reply to that
+message** to answer it.
+
+| Command | What it does |
+|---|---|
+| `/tasks`, `/status <id>` | Open tasks; one task's detail, cost and history |
+| `/cancel <id>`, `/retry <id>` | Cancel a task; re-queue a failed or blocked one |
+| `/delete_task <id>` | Delete a task (asks for approval) |
+| `/note [kind] <text>` | Save a note; kinds: project, decision, preference, fact |
+| `/search <words>` | Search notes and past task results |
+| `/forget <id>` | Delete a note (asks for approval) |
+| `/approvals`, `/approve <id>`, `/reject <id>` | Pending approvals (buttons also work) |
+| `/spend` | Spend this month by agent and model, with a forecast |
+| `/plugins`, `/plugin_approve <name> read\|write`, `/plugin_revoke <name>` | Plug-in access |
+
+---
+
+## 4. Costs and the budget
+
+- **Model tiers** live in `config.toml` (`[models.*]`): `triage` and `cheap`
+  use Haiku, `standard` uses Sonnet, `strong` uses Opus. The boss labels each
+  task with a *kind* and `[router.kind_to_tier]` maps kinds to tiers. Change
+  models or prices in the config; no code edits are needed.
+- **Every model call is logged** with model, tokens and cost (table
+  `llm_calls`), and added to its task.
+- **Budget gate** (`[budget]`):
+  - Warns in Telegram once at 70% and once at 90% of `monthly_cap_usd`.
+  - Asks before any task estimated above `ask_above_usd` ($0.50 by default).
+  - Stops non-essential work in the last `essential_reserve_usd` of the cap,
+    and stops everything at the cap, checking each call's worst case before
+    it is sent.
+- **Check spend**: `/spend` in Telegram, or `jarvis-cli.sh spend` on the
+  server. For a monthly report straight from the database:
+  ```bash
+  sudo -u jarvis sqlite3 /opt/jarvis/data/jarvis.db \
+    "SELECT month, agent, model, ROUND(SUM(cost_usd),4) FROM llm_calls GROUP BY 1,2,3;"
+  ```
+- **Backstop**: also set a monthly spend limit of $100 in the Anthropic Console
+  (Settings → Limits), so the cap holds even if something goes wrong here.
+
+Typical prices (see `config.toml` for the exact rates):
+
+| Task | Tier | Typical cost |
+|---|---|---|
+| Boss reading a message | triage (Haiku) | under $0.001 |
+| Routine task | cheap (Haiku) | about $0.002 |
+| Drafting or analysis | standard (Sonnet) | about $0.06 |
+| Hard coding or paper reasoning | strong (Opus) | about $0.40 |
+
+---
+
+## 5. Logs
+
+Logs are JSON lines with `task_id`, `agent`, `model`, tokens and `cost_usd`
+fields, written to the journal and to `data/logs/jarvis.jsonl` (rotated at
+5 MB, 5 files). Secret values and secret-shaped strings are redacted.
+
+```bash
+journalctl -u jarvis -o cat | grep '"task_id": 12'
+journalctl -u jarvis -o cat | grep '"level": "ERROR"'
+```
+
+Each task also keeps an event history (`/status <id>`).
+
+---
+
+## 6. Backup and restore
+
+All state is one SQLite file: `data/jarvis.db` (tasks, memory, approvals,
+costs). Secrets live only in `/etc/jarvis/jarvis.env` and are never backed up
+with it. Automatic nightly off-server backups arrive in Phase 5.
+
+**Backup:** `sudo bash /opt/jarvis/deploy/backup-now.sh` writes a verified copy
+to `data/backups/`. Copy it off the server, for example:
+`scp root@YOUR_SERVER_IP:/opt/jarvis/data/backups/jarvis-*.db .`
+
+**Restore:**
+```bash
+sudo systemctl stop jarvis
+sudo install -o jarvis -g jarvis -m 640 jarvis-YYYYMMDD-HHMMSS.db /opt/jarvis/data/jarvis.db
+sudo rm -f /opt/jarvis/data/jarvis.db-wal /opt/jarvis/data/jarvis.db-shm
+sudo systemctl start jarvis
+```
+
+**Rebuild a server from scratch:** create a new server, repeat section 2,
+then restore the database as above.
+
+---
+
+## 7. Extending it
+
+### Add a worker
+
+1. Create `jarvis/workers/<name>.py` with a class that subclasses `Worker`
+   (`jarvis/workers/base.py`), sets `name`, and implements
+   `async run(task, ctx) -> WorkerOutcome`. Use `ctx.llm.call(...)` for every
+   model call so the budget gate and cost log apply, and
+   `ctx.request_approval(...)` for anything outward-facing or irreversible.
+2. Register it in `build_services` in `jarvis/app.py`
+   (`WorkerPool(..., {"general": GeneralWorker(), "<name>": YourWorker()})`).
+3. Tasks with `owner_agent="<name>"` now go to it. Add tests with the fakes in
+   `tests/fakes.py`; no API key is needed.
+
+### Add a plug-in
+
+1. Copy `jarvis/plugins/clock.py`. Describe each tool with a `ToolSpec`; mark
+   tools that change anything outside JARVIS with `write=True`.
+2. Register it in `build_services` (`plugins.register(...)`).
+3. It stays **off** until you send `/plugin_approve <name> read`. Write tools
+   need a separate `/plugin_approve <name> write`, and every write call still
+   asks you through the approval gate.
+
+### Add a risky action
+
+Register an `ActionSpec` with a `Risk` level on the approval gate (see
+`register_core_actions` in `jarvis/app.py`). Outward, irreversible and spend
+actions never run without your explicit approval; approvals expire after
+`[approval] expiry_hours`.
+
+---
+
+## 8. Commit hygiene
+
+`hooks/commit-msg` and `hooks/pre-push` run `scripts/attribution_scan.py`,
+which blocks commits and pushes that contain AI-assistant credit lines,
+co-author trailers or assistant identities. Enable them in every clone:
+
+```bash
+git config core.hooksPath hooks
+python scripts/attribution_scan.py history   # scan every commit
+python scripts/attribution_scan.py tree      # scan all tracked files
+```
+
+---
+
+## Project layout
+
+```
+config.toml            settings: models, prices, cap, thresholds (no secrets)
+.env.example           names of the secret environment variables
+jarvis/
+  boss/                boss logic, triage, reports, Telegram layer
+  core/                db + migrations, queue, router, budget, approval, memory, llm
+  workers/             worker interface, general worker, worker pool
+  plugins/             plug-in registry and the example clock plug-in
+  app.py, __main__.py  wiring and entry point
+scripts/               attribution scanner
+hooks/                 git hooks
+deploy/                setup, systemd unit, restart, update, backup, CLI
+tests/                 unit and smoke tests (mocked model and Telegram)
+```
+
+The schema lives in `jarvis/core/migrations/` as numbered SQL files. To move to
+Postgres later, port those files and replace `core/db.py`; memory search uses
+SQLite FTS5 and would move to Postgres full-text search.

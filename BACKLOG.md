@@ -1,0 +1,63 @@
+# Backlog
+
+Build order: core → workers → system health → plug-ins. Nothing below is built
+until approved. Each plug-in is added only after approval, read-only first.
+
+## Phase 1: Core and boss (built)
+
+- [x] Telegram boss/orchestrator
+- [x] Task queue
+- [x] Model router with per-task cost logging
+- [x] Memory with full-text search
+- [x] Approval gate
+- [x] Budget gate ($100/month, warnings at 70% and 90%)
+- [x] Plug-in layer (off until approved, read before write)
+
+## Phase 2: Worker agents and the attribution rule
+
+- [ ] Fiverr agent, draft-only (bids, gig/profile edits, buyer replies). Never sends.
+- [ ] Student-projects team (one project at a time)
+- [ ] Research/paper agent for TransformX (novelty checked newest to oldest)
+- [ ] Schedule manager (daily plan, deadlines, reminders, morning briefing; Google Calendar behind a plug-in, local fallback first)
+- [ ] GitHub manager (issues as tasks, branches, draft PRs only, CI status, portfolio, backup)
+- [ ] No visible AI contributor across all managed repos (settings + pre-push scan)
+
+## Phase 3: System health
+
+- [ ] Uptime monitor (VPS and bot every 5 minutes, auto-restart, Telegram alert)
+- [ ] Auto-backup (nightly; 7 daily + 4 weekly; monthly restore test; secrets excluded)
+- [ ] Weekly cost digest (spend per agent vs cap, forecast, 70% / 90% alerts)
+
+## Phase 4: Plug-ins (each only after approval)
+
+- [ ] Email triage
+- [ ] Research scout for new TransformX-related papers
+- [ ] Files and notes
+- [ ] Portfolio updater
+- [ ] Job/internship tracker
+- [ ] Application helper (CV and tailored cover letters)
+- [ ] Code reviewer
+- [ ] Docs writer
+- [ ] Calorie tracking by photo
+- [ ] Study/internship prep
+- [ ] Reminders
+- [ ] News/paper digest (one morning message)
+- [ ] Voice notes to tasks
+- [ ] Idea capture
+- [ ] Knowledge search
+- [ ] External tools (Gmail, Drive/Docs, Notion) as plug-ins
+
+## Suggested, not chosen
+
+- Earnings tracker
+- Client follow-up reminders
+- Secret scanner beyond the pre-push scan
+- Dependency updater
+
+## Later / optional
+
+- Voice boss
+- Agent debate
+- Self-improvement loop
+- Multi-language replies
+- Web dashboard
