@@ -30,7 +30,7 @@ Schedule: /today · /agenda [days] · /event <when> [category] <title> · /deadl
   /remind <when> <text> · /reminders · /unremind <id> · /briefing [HH:MM|off|now]
   /move_event <id> <when> · /cancel_event <id>   (when = YYYY-MM-DD HH:MM, YYYY-MM-DD or HH:MM)
 GitHub: /gh_repos · /gh_issues <repo> · /gh_take <repo> <issue> · /gh_ci <repo> [branch] · /gh_audit <repo>
-  /review_pr <repo> <number>
+  /review_pr <repo> <number> · /docs_write <repo> [focus] · /portfolio_update [notes]
 Research: ask in plain words, e.g. "research X" or "is my idea Y new?" · /papers <keywords>
 Scout (daily new papers): /scout_add <topic> · /scout · /scout_remove <id> · /scout_now
 Fiverr (drafts only, you send): paste a buyer message and ask for a reply · /fiverr_profile [text]
@@ -67,6 +67,7 @@ class Boss:
         self.jobs = None      # JobCommands, attached by the app
         self.applications = None  # ApplicationCommands, attached by the app
         self.review = None    # ReviewCommands, attached by the app
+        self.writers = None   # WriterCommands, attached by the app
 
     # ---- free-text messages ----------------------------------------------
     async def handle_message(self, text: str, reply_to_message_id: int | None = None) -> None:

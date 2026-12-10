@@ -29,6 +29,8 @@ from .github import plugin as github_plugin
 from .github.commands import GitHubCommands
 from .github.review import CodeReviewer, ReviewCommands
 from .github.review import manifest as review_manifest
+from .github.writers import WriterCommands
+from .github.writers import manifests as writer_manifests
 from .core.kv import KV
 from .health.backup import BackupManager
 from .health.digest import Digest, HealthCommands
@@ -174,6 +176,8 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     plugins.register(jobs_manifest())
     plugins.register(applications_manifest())
     plugins.register(review_manifest())
+    for writer_manifest in writer_manifests():
+        plugins.register(writer_manifest)
     register_core_actions(approvals, queue, memory)
     llm = LLMClient(backend, router, budget)
     calendar = LocalCalendar(db, settings.tz, now)
@@ -203,6 +207,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     boss.research = ResearchCommands(paper_search, plugins)
     boss.fiverr = FiverrCommands(ctx, drafts)
     boss.devteam = devteam
+    boss.writers = WriterCommands(ctx, plugins, devteam.store)
 
     async def send_briefing(job: Job, late) -> None:
         await notifier.send(await briefing.compose(settings.schedule.briefing_uses_model))

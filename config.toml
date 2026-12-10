@@ -235,5 +235,9 @@ auto_repos = []               # e.g. ["jarvis"]: open PRs here are reviewed dail
 auto_time = "13:00"
 max_diff_chars = 60000        # larger diffs are cut off (the report says so)
 
+# Portfolio updater. Off until /plugin_approve portfolio read (needs github read and write).
+[portfolio]
+repo = ""                     # your profile repository; empty = JubayerRafin/JubayerRafin
+
 [telegram]
 max_message_chars = 3500

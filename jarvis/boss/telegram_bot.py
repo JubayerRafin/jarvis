@@ -190,6 +190,9 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
             "apply": lambda c: ap.apply(_rest(c) or " ".join(c.args or [])),
             "app_docs": lambda c: ap.docs(_str_arg(c, 0)),
         })
+    if boss.writers is not None:
+        routes["docs_write"] = lambda c: boss.writers.docs(_rest(c))
+        routes["portfolio_update"] = lambda c: boss.writers.portfolio(_rest(c))
     if boss.review is not None:
         routes["review_pr"] = lambda c: boss.review.review(_str_arg(c, 0), _str_arg(c, 1))
     if boss.health is not None:

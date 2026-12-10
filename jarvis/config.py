@@ -225,6 +225,10 @@ class CodeReviewConfig(BaseModel):
         return self
 
 
+class PortfolioConfig(BaseModel):
+    repo: str = ""   # profile repository; empty = <github owner>/<github owner>
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -251,6 +255,7 @@ class Settings(BaseModel):
     scout: ScoutConfig = Field(default_factory=ScoutConfig)
     jobs: JobsConfig = Field(default_factory=JobsConfig)
     code_review: CodeReviewConfig = Field(default_factory=CodeReviewConfig)
+    portfolio: PortfolioConfig = Field(default_factory=PortfolioConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 

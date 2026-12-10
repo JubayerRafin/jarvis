@@ -101,7 +101,8 @@ class DevTeam:
         m = self.store.current(project.id)
         if m is None:
             self.store.update(project.id, status="done")
-            return f"All milestones of {project.name} have draft PRs. Project done."
+            return (f"All milestones of {project.name} have draft PRs. Project done. "
+                    "Once merged, show it off with /portfolio_update.")
         self.store.update_milestone(m.id, status="awaiting_start")
         model = short_model(self.router.spec(self.tier(m.role)).model)
         await self.ctx.request_approval(
