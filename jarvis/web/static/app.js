@@ -28,6 +28,16 @@ function s(tag, attrs, ...kids) {
   for (const kid of kids.flat()) if (kid) el.append(kid);
   return el;
 }
+const NAMES = { boss: "JARVIS", general: "Assistant", schedule: "Calendar", github: "GitHub", research: "Research",
+  fiverr: "Fiverr", devteam: "Dev team", jobs: "Jobs", applications: "Applications", coach: "Coach", budget: "Budget" };
+const AGENT_STATE = { idle: "free", working: "working", waiting: "needs you", queued: "next up" };
+const TASK_STATUS = { queued: "waiting its turn", running: "working on it", needs_input: "needs your answer",
+  awaiting_approval: "needs your OK", blocked_budget: "paused · budget", done: "done", failed: "failed", cancelled: "stopped" };
+const RISK = { irreversible: "can't be undone", outward: "goes public", spend: "costs money", sensitive: "changes your calendar",
+  read_only: "safe", reversible: "safe" };
+const MILESTONE = { planned: "planned", awaiting_start: "needs your OK", in_progress: "building", awaiting_pr: "needs your OK",
+  pr_open: "ready for review", needs_changes: "needs changes", skipped: "skipped" };
+const nice = (map, key) => map[key] || String(key || "").replace(/_/g, " ");
 const clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
 const usd = (x) => (x == null ? "—" : x < 0.01 ? `$${Number(x).toFixed(4)}` : `$${Number(x).toFixed(2)}`);
 function fmt(iso, opts) {
@@ -92,8 +102,8 @@ function mark(size = 40) {
 
 // ---------- shell & routing ----------
 const ROUTES = [
-  ["hud", "HUD"], ["ops", "Ops"], ["spend", "Spend"], ["calendar", "Time"], ["jobs", "Jobs"],
-  ["drafts", "Drafts"], ["memory", "Memory"], ["files", "Files"], ["plugins", "Plug-ins"], ["systems", "Systems"],
+  ["hud", "Home"], ["ops", "Tasks"], ["spend", "Money"], ["calendar", "Calendar"], ["jobs", "Jobs"],
+  ["drafts", "Drafts"], ["memory", "Memory"], ["files", "Files"], ["plugins", "Add-ons"], ["systems", "System"],
 ];
 function stopTimers() { S.timers.forEach(clearInterval); S.timers = []; }
 function every(ms, fn) { fn(); S.timers.push(setInterval(fn, ms)); }
@@ -102,9 +112,9 @@ function shell(active, view) {
   const rail = h("nav", { class: "rail" }, mark(),
     ROUTES.map(([id, label]) => h("a", { href: `#/${id}`, class: id === active ? "on" : "", title: label }, icon(id), label)),
     h("div", { class: "spacer" }),
-    h("a", { href: "#", title: "Sign out", onclick: async (e) => { e.preventDefault(); await api("/api/logout", "POST"); showLogin(); } }, icon("systems"), "Exit"));
+    h("a", { href: "#", title: "Sign out", onclick: async (e) => { e.preventDefault(); await api("/api/logout", "POST"); showLogin(); } }, icon("systems"), "Sign out"));
   const clockT = h("div", { class: "t", text: "--:--" }), clockD = h("div", { class: "d", text: "" });
-  const status = h("div", { class: "status" }, h("span", { class: "dot" }), "ONLINE");
+  const status = h("div", { class: "status" }, h("span", { class: "dot" }), "Online");
   const top = h("header", { class: "top" },
     h("div", { class: "wordmark", text: "J.A.R.V.I.S." }), status,
     h("div", { class: "clock" }, clockT, clockD));
@@ -114,7 +124,8 @@ function shell(active, view) {
 function tickClock() {
   if (!S.clock) return;
   S.clock.t.textContent = fmt(new Date().toISOString(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-  S.clock.d.textContent = fmt(new Date().toISOString(), { weekday: "long", day: "numeric", month: "long" }) + ` · ${S.tz}`;
+  S.clock.d.textContent = fmt(new Date().toISOString(), { weekday: "long", day: "numeric", month: "long" }) +
+    ` · ${S.tz.split("/").pop().replace(/_/g, " ")} time`;
 }
 function panel(title, cls, ...body) {
   const count = h("span", { class: "count" });
@@ -166,13 +177,13 @@ function showLogin() {
   clear(app).append(h("div", { class: "login" },
     reactorSvg(0, 0, 0, true),
     h("div", { class: "wordmark", text: "J.A.R.V.I.S." }),
-    h("div", { class: "sub", text: "Identity verification" }),
-    h("button", { class: "btn", text: "Send code to my Telegram", onclick: async () => {
+    h("div", { class: "sub", text: "Hello. Let's make sure it's you." }),
+    h("button", { class: "btn", text: "Send me a code on Telegram", onclick: async () => {
       try { const r = await api("/api/login/request", "POST"); msg.textContent = r.message; code.focus(); }
       catch (e) { msg.textContent = e.message; }
     } }),
     code,
-    h("button", { class: "btn go", text: "Authenticate", onclick: verify }),
+    h("button", { class: "btn go", text: "Sign in", onclick: verify }),
     msg));
 }
 
@@ -205,25 +216,25 @@ function reactorSvg(spent, cap, forecast, idle) {
       "stroke-dasharray": `${pct * c} ${c}`, transform: "rotate(-90 150 150)" }),
     s("circle", { cx: 150, cy: 150, r: 62, fill: "url(#core)" }),
     idle ? null : s("text", { x: 150, y: 150, "text-anchor": "middle", class: "big", text: usd(spent) }),
-    idle ? null : s("text", { x: 150, y: 172, "text-anchor": "middle", class: "small", text: `OF ${usd(cap)} · ${Math.round(pct * 100)}%` }));
+    idle ? null : s("text", { x: 150, y: 176, "text-anchor": "middle", class: "small", text: `of ${usd(cap)} · ${Math.round(pct * 100)}%` }));
 }
 
 // ---------- agent network ----------
 function networkSvg(agents) {
-  const W = 640, H = 330, cx = W / 2, cy = H / 2;
+  const W = 680, H = 360, cx = W / 2, cy = H / 2 - 6;
   const links = [], nodes = [];
   const n = Math.max(agents.length, 1);
   agents.forEach((a, i) => {
     const ang = -Math.PI / 2 + (i / n) * 2 * Math.PI;
     const x = cx + 255 * Math.cos(ang), y = cy + 122 * Math.sin(ang);
     links.push(s("line", { class: `link ${a.state}`, x1: cx, y1: cy, x2: x, y2: y }));
-    const sub = a.state === "idle" ? "standby" : `${a.state} · ${a.tasks}`;
+    const sub = a.state === "idle" ? "free" : `${nice(AGENT_STATE, a.state)}${a.tasks > 1 ? ` · ${a.tasks}` : ""}`;
     const g = s("g", { class: `node ${a.state}`, transform: `translate(${x} ${y})` },
       s("circle", { class: "halo", r: 20 }),
       s("circle", { class: "core", r: 18 }),
       s("circle", { r: 4, fill: a.state === "idle" ? "#3a5866" : a.state === "waiting" ? "#ffb020" : "#3ee8ff" }),
-      s("text", { y: 33, "text-anchor": "middle", text: a.name }),
-      s("text", { class: "sub", y: 44, "text-anchor": "middle", text: sub }));
+      s("text", { y: 38, "text-anchor": "middle", text: nice(NAMES, a.name) }),
+      s("text", { class: "sub", y: 54, "text-anchor": "middle", text: sub }));
     const title = s("title", { text: a.description }); g.append(title);
     nodes.push(g);
   });
@@ -232,7 +243,7 @@ function networkSvg(agents) {
     s("circle", { class: "halo", r: 26 }),
     s("circle", { class: "core", r: 28 }),
     s("circle", { r: 9, fill: "#3ee8ff" }),
-    s("text", { y: 46, "text-anchor": "middle", text: "boss" }));
+    s("text", { y: 52, "text-anchor": "middle", text: "JARVIS" }));
   return s("svg", { viewBox: `0 0 ${W} ${H}` },
     s("ellipse", { cx, cy, rx: 255, ry: 122, fill: "none", stroke: "rgba(62,232,255,0.08)", "stroke-dasharray": "3 6" }),
     ...links, ...nodes, boss);
@@ -243,23 +254,24 @@ function taskItem(t, withActions) {
   const cls = t.status === "running" ? "item working scan" : ["needs_input", "awaiting_approval"].includes(t.status) ? "item waiting" :
     ["failed", "blocked_budget"].includes(t.status) ? "item bad" : "item";
   const statusTag = h("span", { class: "tag " + (t.status === "running" ? "" : t.status === "done" ? "green" :
-    ["failed", "blocked_budget", "cancelled"].includes(t.status) ? "red" : ["needs_input", "awaiting_approval"].includes(t.status) ? "amber" : "dim"), text: t.status.replace("_", " ") });
+    ["failed", "blocked_budget", "cancelled"].includes(t.status) ? "red" : ["needs_input", "awaiting_approval"].includes(t.status) ? "amber" : "dim"), text: nice(TASK_STATUS, t.status) });
   const row = h("div", { class: cls },
     h("div", { class: "row" }, h("span", { class: "mono muted", text: `#${t.id}` }), h("span", { class: "title", text: t.title }), statusTag),
-    h("div", { class: "meta", text: `${t.agent} · ${t.model} · ${usd(t.cost)}${t.estimate ? ` / est ${usd(t.estimate)}` : ""}${t.deadline ? ` · due ${t.deadline}` : ""}` }),
+    h("div", { class: "meta", text: [nice(NAMES, t.agent), t.cost ? `${usd(t.cost)} so far` : t.estimate ? `about ${usd(t.estimate)}` : "",
+      t.deadline ? `due ${t.deadline}` : ""].filter(Boolean).join(" · ") }),
     t.question ? h("pre", { text: `❓ ${t.question}` }) : null);
   if (withActions) row.append(h("div", { class: "actions" },
-    h("a", { class: "btn small", href: `#/ops/${t.id}`, text: "Open" })));
+    h("a", { class: "btn small", href: `#/ops/${t.id}`, text: "Details" })));
   return row;
 }
 function approvalItem(a) {
   return h("div", { class: "item waiting" },
-    h("div", { class: "row" }, h("span", { class: "mono muted", text: `#${a.id}` }), h("span", { class: "tag amber", text: a.risk }),
-      h("span", { class: "meta", text: `${a.by} · expires ${dayTime(a.expires_at)}` })),
+    h("div", { class: "row" }, h("span", { class: "tag amber", text: nice(RISK, a.risk) }),
+      h("span", { class: "meta", text: `${nice(NAMES, a.by.split(" ")[0])} asks · until ${dayTime(a.expires_at)}` })),
     h("pre", { text: a.summary }),
     h("div", { class: "actions" },
-      h("button", { class: "btn go", text: "Authorize", onclick: () => act(`/api/approvals/${a.id}`, { approve: true }) }),
-      h("button", { class: "btn stop", text: "Deny", onclick: () => act(`/api/approvals/${a.id}`, { approve: false }) })));
+      h("button", { class: "btn go", text: "Yes, do it", onclick: () => act(`/api/approvals/${a.id}`, { approve: true }) }),
+      h("button", { class: "btn stop", text: "No", onclick: () => act(`/api/approvals/${a.id}`, { approve: false }) })));
 }
 function bars(rows, key = "cost") {
   const max = Math.max(...rows.map((r) => r.cap || r[key] || 0), 0.0001);
@@ -274,20 +286,21 @@ function bars(rows, key = "cost") {
 
 // ---------- HUD ----------
 async function hud(root) {
-  const reactor = panel("Power · Budget", "span-4 reactor");
-  const network = panel("Agent network", "span-8 net");
-  const ops = panel("Active operations", "span-7");
-  const auth = panel("Awaiting authorization", "span-5");
+  const hero = h("div", { class: "hero" });
+  const reactor = panel("Money this month", "span-4 reactor");
+  const network = panel("My team", "span-8 net");
+  const ops = panel("Working on", "span-7");
+  const auth = panel("Needs your OK", "span-5");
   const today = panel("Today", "span-12");
-  const comms = panel("Comms", "span-7");
-  const sched = panel("Scheduled", "span-5");
-  const project = panel("Project", "span-6");
-  const systems = panel("Systems", "span-6");
+  const comms = panel("Talk to JARVIS", "span-7");
+  const sched = panel("Coming up", "span-5");
+  const project = panel("Current project", "span-6");
+  const systems = panel("System", "span-6");
 
   // comms: feed + chat
   const log = h("div", { class: "log" });
   const replying = h("div", { class: "replying" });
-  const input = h("input", { placeholder: "Speak to JARVIS…", maxlength: "4000" });
+  const input = h("input", { placeholder: "Ask me anything, or give me a task…", maxlength: "4000" });
   const send = async () => {
     const text = input.value.trim(); if (!text) return;
     input.value = "";
@@ -296,7 +309,7 @@ async function hud(root) {
   };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
   clear(comms.content).append(h("div", { class: "comms" }, log, replying,
-    h("div", { class: "compose" }, input, h("button", { class: "btn", text: "Transmit", onclick: send }))));
+    h("div", { class: "compose" }, input, h("button", { class: "btn", text: "Send", onclick: send }))));
   S.feedAfter = 0;
   async function pollFeed() {
     try {
@@ -305,13 +318,13 @@ async function hud(root) {
         S.feedAfter = Math.max(S.feedAfter, m.id);
         const me = m.text.startsWith("› ");
         const node = h("div", { class: "msg" + (me ? " me" : "") },
-          h("span", { class: "when", text: `${me ? "YOU" : "JARVIS"} · ${dayTime(m.at)}` }),
+          h("span", { class: "when", text: `${me ? "You" : "JARVIS"} · ${dayTime(m.at)}` }),
           h("div", { class: "text", text: me ? m.text.slice(2) : m.text }));
         const actions = h("div", { class: "actions" });
         for (const [label, data] of m.buttons || []) {
           const [kind, id, choice] = data.split(":");
           if (kind === "appr") actions.append(h("button", { class: "btn small " + (choice === "yes" ? "go" : "stop"),
-            text: choice === "yes" ? "Authorize" : "Deny", onclick: () => act(`/api/approvals/${id}`, { approve: choice === "yes" }) }));
+            text: choice === "yes" ? "Yes, do it" : "No", onclick: () => act(`/api/approvals/${id}`, { approve: choice === "yes" }) }));
         }
         if (m.text.startsWith("❓") && m.telegram_id) actions.append(h("button", { class: "btn small", text: "Reply",
           onclick: () => { S.replyTo = m.telegram_id; replying.textContent = `Replying to: ${m.text.slice(0, 80)}`; input.focus(); } }));
@@ -323,49 +336,51 @@ async function hud(root) {
   }
 
   S.onLive = (L) => {
+    clear(hero).append(greeting(L));
     clear(reactor.content).append(reactorSvg(L.spend.spent, L.spend.cap, L.spend.forecast),
       h("div", { class: "legend" },
-        h("span", {}, "Forecast ", h("b", { text: usd(L.spend.forecast) })),
+        h("span", {}, "By month end ", h("b", { text: usd(L.spend.forecast) })),
         h("span", {}, "Left ", h("b", { text: usd(Math.max(0, L.spend.cap - L.spend.spent)) }))));
     clear(network.content).append(networkSvg(L.agents));
-    network.count.textContent = `${L.agents.filter((a) => a.state !== "idle").length}/${L.agents.length} active`;
+    const busy = L.agents.filter((a) => a.state !== "idle").length;
+    network.count.textContent = busy ? `${busy} busy` : "everyone free";
 
     const running = L.tasks;
     ops.count.textContent = `${running.length}`;
     clear(ops.content).append(running.length ? h("div", { class: "list" }, running.slice(0, 8).map((t) => taskItem(t, true)))
-      : h("div", { class: "empty", text: "All quiet. No operations in progress." }));
+      : h("div", { class: "empty", text: "Nothing in progress. I'm free." }));
 
     auth.count.textContent = `${L.approvals.length}`;
     clear(auth.content).append(L.approvals.length ? h("div", { class: "list" }, L.approvals.map(approvalItem))
-      : h("div", { class: "empty", text: "Nothing needs your authorization." }));
+      : h("div", { class: "empty", text: "Nothing needs your OK." }));
 
     clear(today.content).append(timeline(L));
     clear(sched.content).append(L.upcoming.length ? h("div", { class: "list" }, L.upcoming.slice(0, 7).map((j) =>
       h("div", { class: "item" }, h("div", { class: "row" }, h("span", { class: "mono", text: dayTime(j.at) }),
         h("span", { text: JOB_LABELS[j.kind] || j.kind })),
         j.kind === "reminder" && j.text ? h("div", { class: "meta", text: j.text }) : null)))
-      : h("div", { class: "empty", text: "No scheduled jobs." }));
+      : h("div", { class: "empty", text: "Nothing coming up." }));
 
     const P = L.project;
     clear(project.content).append(P ? h("div", {},
       h("div", { class: "row" }, h("span", { class: "title", text: P.name }), h("span", { class: "tag", text: P.status })),
       h("div", { class: "meta", text: P.repo }),
       h("div", { class: "list" }, P.milestones.map((m) => h("div", { class: "item" + (m.status === "in_progress" ? " working scan" : m.status.startsWith("awaiting") ? " waiting" : "") },
-        h("div", { class: "row" }, h("span", { class: "mono muted", text: `M${m.idx}` }), h("span", { text: m.title }),
-          h("span", { class: "tag " + (m.status === "pr_open" ? "green" : "dim"), text: m.status.replace("_", " ") })),
+        h("div", { class: "row" }, h("span", { class: "muted", text: `${m.idx}.` }), h("span", { text: m.title }),
+          h("span", { class: "tag " + (m.status === "pr_open" ? "green" : m.status.startsWith("awaiting") ? "amber" : "dim"), text: nice(MILESTONE, m.status) })),
         m.pr ? h("a", { href: m.pr, target: "_blank", rel: "noopener noreferrer", class: "meta", text: m.pr }) : null))))
-      : h("div", { class: "empty", text: "No dev-team project. Start one with /project_new." }));
+      : h("div", { class: "empty", text: "No project right now." }));
 
     const on = L.plugins.filter((p) => p.read).length;
     const b = L.health.backup;
     clear(systems.content).append(h("div", { class: "stats" },
-      stat(L.health.started_at ? ago(L.health.started_at).replace(" ago", "") : "—", "Uptime"),
+      stat(L.health.started_at ? ago(L.health.started_at).replace(" ago", "") : "—", "Running for"),
       stat(b ? ago(b.at) : "never", "Last backup"),
-      stat(`${on}/${L.plugins.length}`, "Plug-ins online"),
+      stat(`${on} of ${L.plugins.length}`, "Add-ons on"),
       stat(`${L.tasks.length}`, "Open tasks")));
   };
 
-  clear(root).append(h("div", { class: "grid" }, reactor, network, ops, auth, today, comms, h("div", { class: "span-5", }, sched, h("div", { class: "grid", }, project, systems))));
+  clear(root).append(hero, h("div", { class: "grid" }, reactor, network, ops, auth, today, comms, h("div", { class: "span-5", }, sched, h("div", { class: "grid", }, project, systems))));
   // project/systems inside the right column stack full width
   project.className = "panel span-12"; systems.className = "panel span-12";
   sched.style.marginBottom = "14px";
@@ -375,6 +390,23 @@ async function hud(root) {
 }
 const JOB_LABELS = { briefing: "Morning briefing", email: "Email check", digest: "Weekly digest", jobwatch: "Job watch",
   pr_review: "PR review", backup: "Backup", scout: "Research scout", reminder: "Reminder" };
+function greeting(L) {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: S.tz, hour: "numeric", hour12: false }).format(new Date()));
+  const hello = hour < 5 ? "Working late" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const parts = [];
+  const okCount = L.approvals.length, questions = L.tasks.filter((t) => t.status === "needs_input").length;
+  const working = L.tasks.filter((t) => t.status === "running").length, queued = L.tasks.filter((t) => t.status === "queued").length;
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  if (okCount) parts.push(h("span", { class: "warn", text: `${plural(okCount, "thing needs", "things need")} your OK` }));
+  if (questions) parts.push(h("span", { class: "warn", text: `${plural(questions, "question", "questions")} for you` }));
+  if (working) parts.push(`${plural(working, "task", "tasks")} in progress`);
+  if (queued) parts.push(`${queued} waiting`);
+  if (!parts.length) parts.push("All quiet. Nothing needs you.");
+  parts.push(`${usd(L.spend.spent)} of ${usd(L.spend.cap)} spent this month`);
+  const line = h("div", { class: "line" });
+  parts.forEach((p, i) => { if (i) line.append(" · "); line.append(p); });
+  return h("div", {}, h("div", { class: "greet" }, `${hello}, `, h("b", { text: L.owner }), "."), line);
+}
 function stat(v, l) { return h("div", { class: "stat" }, h("div", { class: "v", text: v }), h("div", { class: "l", text: l })); }
 
 function timeline(L) {
@@ -399,14 +431,15 @@ function timeline(L) {
 async function opsView(root) {
   const id = location.hash.split("/")[2];
   if (id) return taskDetail(root, id);
-  const filter = h("select", { class: "field" }, ["open", "all", "done", "failed", "cancelled"].map((v) => h("option", { value: v, text: v })));
+  const filter = h("select", { class: "field" }, [["open", "Open"], ["all", "Everything"], ["done", "Done"], ["failed", "Failed"],
+    ["cancelled", "Stopped"]].map(([v, label]) => h("option", { value: v, text: label })));
   const list = h("div", { class: "list" });
   const load = async () => {
     const tasks = await api(`/api/tasks?status=${filter.value}`);
     clear(list).append(tasks.length ? tasks.map((t) => taskItem(t, true)) : h("div", { class: "empty", text: "No tasks here." }));
   };
   filter.addEventListener("change", load);
-  root.append(panel("Operations", "span-12", h("div", { class: "toolbar" }, filter), list));
+  root.append(panel("Tasks", "span-12", h("div", { class: "toolbar" }, filter), list));
   every(5000, load);
 }
 async function taskDetail(root, id) {
@@ -414,18 +447,18 @@ async function taskDetail(root, id) {
   const tierSel = h("select", { class: "field" }, ["haiku", "sonnet", "opus"].map((v) => h("option", { value: v, text: v })));
   root.append(h("div", { class: "grid" },
     panel(`Task #${t.id}`, "span-8",
-      h("div", { class: "row" }, h("span", { class: "title", text: t.title }), h("span", { class: "tag", text: t.status })),
-      h("div", { class: "meta", text: `${t.agent} · ${t.model} · ${usd(t.cost)} · ${t.input_tokens} in / ${t.output_tokens} out · ${t.models_used || "no model yet"}` }),
-      h("h2", { text: "Brief" }), h("pre", { class: "pre", text: t.description }),
+      h("div", { class: "row" }, h("span", { class: "title", text: t.title }), h("span", { class: "tag", text: nice(TASK_STATUS, t.status) })),
+      h("div", { class: "meta", text: `${nice(NAMES, t.agent)} · ${t.model} · ${usd(t.cost)} so far` }),
+      h("h2", { text: "What I was asked" }), h("pre", { class: "pre", text: t.description }),
       t.result ? h("div", {}, h("h2", { text: "Result" }), h("pre", { class: "pre", text: t.result })) : null,
       t.error ? h("div", {}, h("h2", { text: "Error" }), h("pre", { class: "pre", text: t.error })) : null),
-    panel("Controls", "span-4",
+    panel("Actions", "span-4",
       h("div", { class: "list" },
-        h("button", { class: "btn stop", text: "Cancel task", onclick: () => act(`/api/tasks/${t.id}`, { action: "cancel" }) }),
-        h("button", { class: "btn", text: "Retry", onclick: () => act(`/api/tasks/${t.id}`, { action: "retry" }) }),
-        h("div", { class: "toolbar" }, tierSel, h("button", { class: "btn", text: "Set model", onclick: () => act(`/api/tasks/${t.id}`, { action: "tier", tier: tierSel.value }) })),
+        h("button", { class: "btn stop", text: "Stop it", onclick: () => act(`/api/tasks/${t.id}`, { action: "cancel" }) }),
+        h("button", { class: "btn", text: "Try again", onclick: () => act(`/api/tasks/${t.id}`, { action: "retry" }) }),
+        h("div", { class: "toolbar" }, tierSel, h("button", { class: "btn", text: "Change model", onclick: () => act(`/api/tasks/${t.id}`, { action: "tier", tier: tierSel.value }) })),
         h("a", { class: "btn", href: "#/ops", text: "Back" })),
-      h("h2", { text: "Timeline" }),
+      h("h2", { text: "History" }),
       h("div", { class: "list" }, t.events.map((e) => h("div", { class: "item" }, h("div", { class: "row" },
         h("span", { class: "tag dim", text: e.event }), h("span", { class: "meta", text: dayTime(e.created_at) })),
         e.detail ? h("div", { class: "meta", text: e.detail }) : null))))));
@@ -447,16 +480,16 @@ async function spendView(root) {
         i % Math.ceil(d.daily.length / 8 || 1) === 0 ? s("text", { x: pad + i * bw + 2, y: H - 8, text: x.day.slice(5) }) : null);
     }));
   root.append(h("div", { class: "grid" },
-    panel("Budget", "span-12", h("div", { class: "stats" },
-      stat(usd(d.spent), `Spent · ${d.month}`), stat(usd(d.cap), "Monthly cap"), stat(`${pct.toFixed(1)}%`, "Used"),
-      stat(usd(d.forecast), "Forecast"), stat(usd(Math.max(0, d.cap - d.spent)), "Remaining"))),
+    panel("This month", "span-12", h("div", { class: "stats" },
+      stat(usd(d.spent), "Spent"), stat(usd(d.cap), "Monthly limit"), stat(`${pct.toFixed(1)}%`, "Used"),
+      stat(usd(d.forecast), "By month end"), stat(usd(Math.max(0, d.cap - d.spent)), "Left"))),
     panel("Last 30 days", "span-12 chart", d.daily.length ? chart : h("div", { class: "empty", text: "No spend yet." })),
-    panel("By agent", "span-6", d.by_agent.length ? bars(d.by_agent) : h("div", { class: "empty", text: "No spend yet." })),
+    panel("By helper", "span-6", d.by_agent.length ? bars(d.by_agent) : h("div", { class: "empty", text: "No spend yet." })),
     panel("By model", "span-6", d.by_model.length ? bars(d.by_model) : h("div", { class: "empty", text: "No spend yet." })),
-    panel("Costliest tasks", "span-12", h("div", { class: "scroll-x" }, h("table", { class: "data" },
-      h("tr", {}, ["Task", "Agent", "Cost"].map((x) => h("th", { text: x }))),
+    panel("Most expensive tasks", "span-12", h("div", { class: "scroll-x" }, h("table", { class: "data" },
+      h("tr", {}, ["Task", "Helper", "Cost"].map((x) => h("th", { text: x }))),
       d.top_tasks.map((t) => h("tr", {}, h("td", {}, h("a", { href: `#/ops/${t.id}`, text: `#${t.id} ${t.title}` })),
-        h("td", { text: t.agent }), h("td", { class: "mono", text: usd(t.cost) }))))))));
+        h("td", { text: nice(NAMES, t.agent) }), h("td", { class: "mono", text: usd(t.cost) }))))))));
 }
 
 async function calendarView(root) {
@@ -477,8 +510,9 @@ async function calendarView(root) {
 async function jobsView(root) {
   const jobs = await api("/api/jobs");
   const lanes = ["suggested", "interested", "applying", "applied", "interview", "offer"];
-  root.append(panel("Job pipeline", "span-12", jobs.length ? h("div", { class: "pipeline" }, lanes.map((lane) =>
-    h("div", { class: "lane" }, h("h3", { text: `${lane} · ${jobs.filter((j) => j.status === lane).length}` }),
+  const LANES = { suggested: "Suggested", interested: "Interested", applying: "Applying", applied: "Applied", interview: "Interview", offer: "Offer" };
+  root.append(panel("Jobs", "span-12", jobs.length ? h("div", { class: "pipeline" }, lanes.map((lane) =>
+    h("div", { class: "lane" }, h("h3", { text: `${LANES[lane]} · ${jobs.filter((j) => j.status === lane).length}` }),
       jobs.filter((j) => j.status === lane).map((j) => h("div", { class: "card" },
         h("div", { class: "t", text: j.role }), h("div", { text: j.company }),
         h("div", { class: "m", text: [j.location, j.deadline && `due ${j.deadline}`, j.fit && `fit ${j.fit}/5`].filter(Boolean).join(" · ") }),
@@ -489,7 +523,7 @@ async function jobsView(root) {
 
 async function draftsView(root) {
   const drafts = await api("/api/drafts");
-  root.append(panel("Drafts · you send these yourself", "span-12", drafts.length ? h("div", { class: "list" }, drafts.map((d) =>
+  root.append(panel("Drafts — you send these yourself", "span-12", drafts.length ? h("div", { class: "list" }, drafts.map((d) =>
     h("div", { class: "item" },
       h("div", { class: "row" }, h("span", { class: "mono muted", text: `#${d.id}` }), h("span", { class: "tag", text: d.channel }),
         h("span", { class: "tag dim", text: d.kind }), h("span", { class: "title", text: d.title }),
@@ -526,21 +560,21 @@ async function filesView(root) {
 
 async function pluginsView(root) {
   const plugins = await api("/api/plugins");
-  root.append(panel("Plug-ins · nothing runs until you approve it", "span-12", h("div", { class: "list" }, plugins.map((p) =>
+  root.append(panel("Add-ons — nothing runs until you turn it on", "span-12", h("div", { class: "list" }, plugins.map((p) =>
     h("div", { class: "item" + (p.read ? " working" : "") },
       h("div", { class: "row" }, h("span", { class: "title mono", text: p.name }),
-        h("span", { class: "tag " + (p.write ? "amber" : p.read ? "green" : "dim"), text: p.write ? "read + write" : p.read ? "read" : "off" })),
+        h("span", { class: "tag " + (p.write ? "amber" : p.read ? "green" : "dim"), text: p.write ? "on · can make changes" : p.read ? "on" : "off" })),
       h("div", { class: "meta", text: p.description }),
       h("div", { class: "actions" },
-        !p.read ? h("button", { class: "btn go small", text: "Approve read", onclick: async () => { await act(`/api/plugins/${p.name}`, { action: "read" }); route(); } }) : null,
-        p.read && !p.write && p.write_tools ? h("button", { class: "btn small", text: "Approve write", onclick: async () => { await act(`/api/plugins/${p.name}`, { action: "write" }); route(); } }) : null,
-        p.read ? h("button", { class: "btn stop small", text: "Revoke", onclick: async () => { await act(`/api/plugins/${p.name}`, { action: "revoke" }); route(); } }) : null))))));
+        !p.read ? h("button", { class: "btn go small", text: "Turn on", onclick: async () => { await act(`/api/plugins/${p.name}`, { action: "read" }); route(); } }) : null,
+        p.read && !p.write && p.write_tools ? h("button", { class: "btn small", text: "Allow changes", onclick: async () => { await act(`/api/plugins/${p.name}`, { action: "write" }); route(); } }) : null,
+        p.read ? h("button", { class: "btn stop small", text: "Turn off", onclick: async () => { await act(`/api/plugins/${p.name}`, { action: "revoke" }); route(); } }) : null))))));
 }
 
 async function systemsView(root) {
   const d = await api("/api/health");
   root.append(h("div", { class: "grid" },
-    panel("System status", "span-6", h("pre", { class: "pre", text: d.text })),
+    panel("How I'm doing", "span-6", h("pre", { class: "pre", text: d.text })),
     panel("Weekly digest", "span-6", h("pre", { class: "pre", text: d.digest }))));
 }
 

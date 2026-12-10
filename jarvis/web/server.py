@@ -61,6 +61,8 @@ def create_app(services, auth: WebAuth) -> web.Application:
         response.headers["Referrer-Policy"] = "no-referrer"
         if path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
+        elif path == "/" or path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"   # always re-check, so updates show at once
         return response
 
     app = web.Application(middlewares=[guard], client_max_size=64 * 1024)
