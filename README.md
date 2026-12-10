@@ -4,6 +4,7 @@
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3ee8ff)
 ![SQLite](https://img.shields.io/badge/storage-SQLite-3ee8ff)
 ![Telegram and web](https://img.shields.io/badge/interface-Telegram%20%2B%20web-3ee8ff)
+![MIT license](https://img.shields.io/badge/license-MIT-3ee8ff)
 
 **A personal multi-agent assistant that runs my day-to-day work from Telegram and a live web dashboard.**
 
@@ -851,3 +852,9 @@ tests/                 unit and smoke tests (mocked model and Telegram)
 The schema lives in `jarvis/core/migrations/` as numbered SQL files. To move to
 Postgres later, port those files and replace `core/db.py`; memory search uses
 SQLite FTS5 and would move to Postgres full-text search.
+
+---
+
+## License
+
+MIT © 2026 Jubayer. See [LICENSE](LICENSE).
