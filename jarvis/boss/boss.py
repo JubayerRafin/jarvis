@@ -40,6 +40,7 @@ Dev team (one project at a time, draft PRs only): /project_new <repo> <idea> · 
 Jobs: paste a posting and say "track this" · /job_add <text|link> · /jobs · /job <id>
   /job_status <id> <status> [note] · /career_profile [text] · /job_watch_add <search> · /job_watch · /job_watch_now
 Applications (drafts only): /cv [text] · /apply <job id> [cv|cover|both|answer] [notes] · /app_docs [job id]
+Prep: /prep <job id> · /practice <job id|topic> [n] · /study_plan <goal>
 Health: /health · /digest · /backup_now · /backups · /restore_test
 Memory: /note [kind] <text> · /search <words> · /forget <note id>
 Approvals: /approvals · /approve <id> · /reject <id>
@@ -68,6 +69,7 @@ class Boss:
         self.applications = None  # ApplicationCommands, attached by the app
         self.review = None    # ReviewCommands, attached by the app
         self.writers = None   # WriterCommands, attached by the app
+        self.prep = None      # PrepCommands, attached by the app
 
     # ---- free-text messages ----------------------------------------------
     async def handle_message(self, text: str, reply_to_message_id: int | None = None) -> None:

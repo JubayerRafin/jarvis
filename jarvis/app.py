@@ -55,7 +55,10 @@ from .timeutil import parse_iso, utcnow
 from .workers.base import WorkerContext
 from .workers.devteam import DevTeamWorker
 from .workers.fiverr import FiverrWorker
+from .prep import PrepCommands
 from .workers.applications import ApplicationsWorker
+from .workers.coach import CoachWorker
+from .workers.coach import manifest as prep_manifest
 from .workers.jobs import JobsWorker
 from .workers.general import GeneralWorker
 from .workers.github import GitHubWorker
@@ -176,6 +179,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     plugins.register(jobs_manifest())
     plugins.register(applications_manifest())
     plugins.register(review_manifest())
+    plugins.register(prep_manifest())
     for writer_manifest in writer_manifests():
         plugins.register(writer_manifest)
     register_core_actions(approvals, queue, memory)
@@ -198,7 +202,8 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     devteam.register_actions(approvals)
     workers = {"general": GeneralWorker(), "schedule": ScheduleWorker(schedule), "github": GitHubWorker(),
                "research": ResearchWorker(), "fiverr": FiverrWorker(drafts), "devteam": DevTeamWorker(devteam),
-               "jobs": JobsWorker(job_tracker), "applications": ApplicationsWorker(app_helper)}
+               "jobs": JobsWorker(job_tracker), "applications": ApplicationsWorker(app_helper),
+               "coach": CoachWorker(app_helper, schedule)}
     pool = WorkerPool(ctx, budget, workers)
     boss = Boss(ctx, budget, {name: w.description for name, w in workers.items() if w.routable})
     briefing = Briefing(ctx, budget, schedule)
@@ -239,6 +244,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     job_watch = JobWatch(job_tracker)
     boss.jobs = JobCommands(job_tracker, job_watch)
     boss.applications = ApplicationCommands(app_helper)
+    boss.prep = PrepCommands(ctx, plugins, job_tracker.store)
     services.applications_helper = app_helper
 
     async def job_watch_run(job: Job, late) -> None:

@@ -193,6 +193,10 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
     if boss.writers is not None:
         routes["docs_write"] = lambda c: boss.writers.docs(_rest(c))
         routes["portfolio_update"] = lambda c: boss.writers.portfolio(_rest(c))
+    if boss.prep is not None:
+        routes["prep"] = lambda c: boss.prep.prep(_rest(c))
+        routes["practice"] = lambda c: boss.prep.practice(_rest(c))
+        routes["study_plan"] = lambda c: boss.prep.study_plan(_rest(c))
     if boss.review is not None:
         routes["review_pr"] = lambda c: boss.review.review(_str_arg(c, 0), _str_arg(c, 1))
     if boss.health is not None:
