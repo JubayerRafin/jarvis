@@ -16,10 +16,11 @@ You ── Telegram ── Boss ─┬─ Task queue      (SQLite: status, owner
                          ├─ Budget gate     (monthly cap, 70% / 90% warnings)
                          ├─ Plug-in layer   (off until approved, read before write)
                          ├─ Scheduler       (reminders, daily briefing)
-                         └─ Workers         (general, schedule, github, research + readers, fiverr)
+                         └─ Workers         (general, schedule, github, research + readers, fiverr,
+                                             dev team: lead, developer, reviewer, docs)
 ```
 
-Status: **Phase 1** done; **Phase 2** in progress (schedule, GitHub, research and Fiverr drafts built).
+Status: **Phase 1** and **Phase 2** done. See [BACKLOG.md](BACKLOG.md) for Phase 3.
 See [BACKLOG.md](BACKLOG.md) for what comes next.
 
 ---
@@ -190,7 +191,8 @@ a repository's default branch.
 3. In Telegram: `/plugin_approve github read`.
 
 **Later, to let it propose changes:** edit the token so Contents, Issues and
-Pull requests are **Read and write**, then send `/plugin_approve github write`.
+Pull requests are **Read and write** (and **Workflows** too, if JARVIS should
+add GitHub Actions files), then send `/plugin_approve github write`.
 Every single proposal still shows what will happen (repo, new branch, files,
 commit message, author) and waits for Approve. Draft pull requests work on
 public repositories; private ones need a paid GitHub plan.
@@ -250,6 +252,46 @@ engines", "what changed in EU AI rules this year?", "is my idea of X new?".
   Say `use opus: ...` for deep work.
 - `/papers <keywords>`: a quick paper list, newest first, with no model and
   no cost.
+
+### Developer team
+
+A small professional team builds one project at a time, milestone by
+milestone. Every change reaches GitHub only as a **draft pull request you
+approve**. You merge on GitHub yourself.
+
+| Role | Default model | Job |
+|---|---|---|
+| Tech lead | Opus | Reads the repo, writes a short spec and 3-6 milestones |
+| Developer | Opus | Builds one milestone: code, tests, and CI on the first one |
+| Reviewer and QA | Sonnet | Checks each change for bugs, security, tests and AI mentions; sends it back once if needed |
+| Docs writer | Haiku | Writes the README and usage docs in the last milestone |
+
+**How a project runs:**
+
+1. Create an empty repository on GitHub (JARVIS never creates or deletes
+   repositories), with GitHub read and write access approved.
+2. `/project_new <repo> <what to build>`. Several lines are fine. The tech
+   lead plans it, and you get the spec and milestones with cost estimates to
+   approve.
+3. Each milestone asks before it starts, showing its model and estimate.
+4. The developer builds it, the reviewer checks it (and can send it back),
+   and then you approve the draft pull request: repo, new branch, files,
+   commit message, review result and author.
+5. If you have not merged the previous pull request yet, the next one builds
+   on its branch (a stacked draft PR). Once you merge, it builds on `main`.
+
+Tests run in GitHub Actions on the repository, never on your server.
+Rejecting a pull request lets you say what to change with
+`/milestone_redo <notes>`, or `/milestone_skip`. The team has its own monthly
+cap (`[agents.devteam] monthly_cap_usd = 30`), and each role's model is set in
+`[agents.devteam] roles`.
+
+| Command | What it does |
+|---|---|
+| `/project_new <repo> <idea>` | Start a project (one at a time) |
+| `/project` | Milestones, pull requests and CI status |
+| `/project_pause`, `/project_resume`, `/project_cancel` | Control the project |
+| `/milestone_redo <notes>`, `/milestone_skip` | After you reject a milestone's pull request |
 
 ### Fiverr agent (drafts only)
 
@@ -325,6 +367,9 @@ Typical prices (see `config.toml` for the exact rates):
 | GitHub issue or code change as a draft PR | strong (Opus) | about $0.40 |
 | Research report: Sonnet lead, 3 Haiku readers, about 9 web searches | standard + cheap | about $0.15-0.25 |
 | Fiverr draft (offer, reply, gig or profile text) | standard (Sonnet) | about $0.03-0.06 |
+| Dev team: project plan | strong (Opus) | about $0.60 |
+| Dev team: one milestone with review | Opus + Sonnet | about $0.75 |
+| Dev team: small project of 4-6 milestones | mixed | about $4-6 (worst case about $15) |
 | Routine task | cheap (Haiku) | about $0.002 |
 | Drafting or analysis | standard (Sonnet) | about $0.06 |
 | Hard coding or paper reasoning | strong (Opus) | about $0.40 |
@@ -429,6 +474,7 @@ jarvis/
   github/              GitHub client with guardrails, plug-in, commands
   research/            web and paper search plug-ins, reader agents, /papers
   fiverr/              draft store, seller profile, Fiverr rule checks, commands
+  devteam/             projects, milestones, approvals and commands for the dev team
   attribution.py       AI-attribution rules (hooks and GitHub client)
   workers/             worker interface, tool-loop base, general and schedule workers, pool
   plugins/             plug-in registry and the example clock plug-in
