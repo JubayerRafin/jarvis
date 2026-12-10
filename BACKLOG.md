@@ -19,7 +19,7 @@ until approved. Each plug-in is added only after approval, read-only first.
 
 - [ ] Fiverr agent, draft-only (bids, gig/profile edits, buyer replies). Never sends.
 - [ ] Student-projects team (one project at a time)
-- [ ] Research/paper agent for TransformX (novelty checked newest to oldest)
+- [x] Research team for any topic: lead + parallel readers, web and paper search plug-ins, cited reports, novelty checks newest to oldest (TransformX is one use)
 - [x] Schedule manager (daily plan, deadlines, reminders, morning briefing; Google Calendar behind a plug-in, local fallback first)
 - [x] GitHub manager (issues as tasks, branches, draft PRs only, CI status, portfolio updates). GitHub backup comes with Phase 3 auto-backup.
 - [x] No visible AI contributor across all managed repos (settings, commit identity, outgoing-text scan, hooks installer, /gh_audit)

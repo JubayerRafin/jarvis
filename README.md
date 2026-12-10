@@ -16,10 +16,10 @@ You ── Telegram ── Boss ─┬─ Task queue      (SQLite: status, owner
                          ├─ Budget gate     (monthly cap, 70% / 90% warnings)
                          ├─ Plug-in layer   (off until approved, read before write)
                          ├─ Scheduler       (reminders, daily briefing)
-                         └─ Workers         (general, schedule, github)
+                         └─ Workers         (general, schedule, github, research + readers)
 ```
 
-Status: **Phase 1** done; **Phase 2** in progress (schedule and GitHub managers built).
+Status: **Phase 1** done; **Phase 2** in progress (schedule, GitHub and research built).
 See [BACKLOG.md](BACKLOG.md) for what comes next.
 
 ---
@@ -222,6 +222,35 @@ These commands are read-only and never call a model (no cost):
 A repo can be written as `jarvis` (your account, from `[github] owner`) or
 `owner/name`.
 
+### Research team
+
+Ask about any topic in plain words: "research the best open-source OCR
+engines", "what changed in EU AI rules this year?", "is my idea of X new?".
+
+- **How it works:** a research lead (Sonnet) handles small questions itself.
+  For broad ones it splits the question into up to 3 sub-questions and runs
+  **reader agents in parallel** (Haiku), each searching and returning cited
+  findings. The lead then writes one short report: the answer first, key
+  findings with [n] citations, and a numbered source list with dates.
+- **Novelty checks:** for "is this idea new?", it searches papers newest
+  first, lists the closest prior work with dates and links, and only says
+  "Prior work exists" or "No close prior work found in the N papers checked
+  (this is not proof of novelty)". It never calls an idea new without the
+  check, and it suggests 2-3 buildable contributions, not reworded features.
+- **Sources are plug-ins you approve:**
+  - `/plugin_approve web read`: web search and page reading through the
+    model API. Each search costs $0.01 and counts toward the budget (up to 5
+    searches per model call).
+  - `/plugin_approve papers read`: arXiv and Semantic Scholar, free and
+    read-only. Only the search words are sent.
+  Without either, the lead answers from its own knowledge, marked as not
+  checked against sources, and refuses to give a novelty verdict.
+- **Settings:** `[research]` sets how many readers run and how many rounds
+  each gets. `[agents.research] roles.reader` sets the readers' model.
+  Say `use opus: ...` for deep work.
+- `/papers <keywords>`: a quick paper list, newest first, with no model and
+  no cost.
+
 ---
 
 ## 4. Costs and the budget
@@ -263,6 +292,7 @@ Typical prices (see `config.toml` for the exact rates):
 | Schedule request in plain words | cheap (Haiku) | about $0.002 |
 | GitHub doc change, e.g. a README edit | standard (Sonnet, with `use sonnet`) | about $0.05 |
 | GitHub issue or code change as a draft PR | strong (Opus) | about $0.40 |
+| Research report: Sonnet lead, 3 Haiku readers, about 9 web searches | standard + cheap | about $0.15-0.25 |
 | Routine task | cheap (Haiku) | about $0.002 |
 | Drafting or analysis | standard (Sonnet) | about $0.06 |
 | Hard coding or paper reasoning | strong (Opus) | about $0.40 |
@@ -365,6 +395,7 @@ jarvis/
   core/                db + migrations, queue, router, budget, approval, memory, llm, scheduler
   schedule/            local calendar, schedule service, briefing, commands, Google interface
   github/              GitHub client with guardrails, plug-in, commands
+  research/            web and paper search plug-ins, reader agents, /papers
   attribution.py       AI-attribution rules (hooks and GitHub client)
   workers/             worker interface, tool-loop base, general and schedule workers, pool
   plugins/             plug-in registry and the example clock plug-in
