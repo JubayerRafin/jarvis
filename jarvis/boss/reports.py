@@ -76,7 +76,9 @@ def spend_report(b: dict, forecast: float) -> str:
     lines = [f"💰 {b['month']}: {usd(b['spent'])} of {usd(b['cap'])} "
              f"({b['spent'] / b['cap'] * 100:.1f}%) · forecast {usd(forecast)}"]
     if b["by_agent"]:
-        lines.append("By agent: " + ", ".join(f"{r['name']} {usd(r['cost'])}" for r in b["by_agent"]))
+        lines.append("By agent: " + ", ".join(
+            f"{r['name']} {usd(r['cost'])}" + (f"/{usd(r['cap'])}" if r.get("cap") else "")
+            for r in b["by_agent"]))
     if b["by_model"]:
         lines.append("By model: " + ", ".join(
             f"{short_model(r['name'])} {usd(r['cost'])} ({r['calls']} calls)" for r in b["by_model"]))

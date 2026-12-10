@@ -31,6 +31,7 @@ TRANSITIONS: dict[str, frozenset[str]] = {
     "cancelled": frozenset(),
 }
 PRIORITY_NAMES = {1: "high", 2: "normal", 3: "low"}
+RETIERABLE = ("queued", "needs_input", "blocked_budget", "failed")
 _UPDATABLE = {
     "status", "result", "error", "question", "question_message_id", "description",
     "started_at", "finished_at", "cost_approved", "estimated_cost_usd", "tier",
@@ -209,6 +210,26 @@ class TaskQueue:
 
     def approve_cost(self, task_id: int) -> Task:
         return self.transition(task_id, "queued", detail="cost approved", cost_approved=1)
+
+    def set_tier(self, task_id: int, tier: str, estimated_cost_usd: float | None = None) -> Task:
+        """Change a task's model tier before it runs. A previous cost approval
+        no longer applies, so it is cleared."""
+        task = self.get(task_id)
+        if task.status == "awaiting_approval":
+            raise InvalidTransition(f"Task #{task_id} is waiting for a cost approval. "
+                                    "Reject that approval first, then change the tier.")
+        if task.status not in RETIERABLE:
+            raise InvalidTransition(f"Task #{task_id} is {task.status}; the tier can only change "
+                                    "while it is queued, waiting for input, blocked or failed.")
+        cur = self.db.execute(
+            "UPDATE tasks SET tier = ?, estimated_cost_usd = ?, cost_approved = 0, updated_at = ?"
+            " WHERE id = ? AND status = ?",
+            (tier, estimated_cost_usd, self._ts(), task_id, task.status),
+        )
+        if cur.rowcount != 1:
+            raise InvalidTransition(f"Task #{task_id} changed while updating; try again")
+        self.event(task_id, "tier", f"{task.tier} -> {tier}")
+        return self.get(task_id)
 
     def delete(self, task_id: int) -> None:
         self.get(task_id)

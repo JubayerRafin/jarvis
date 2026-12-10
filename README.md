@@ -111,10 +111,18 @@ sonnet-5-5 · 4.1K in / 900 out · $0.02 · month $3.40/$100.00
 If something essential is missing, you get a ❓ question. **Reply to that
 message** to answer it.
 
+**Choosing the model.** The boss picks the model automatically and shows it,
+with the estimated cost, before any work starts. To choose yourself, start
+the message with `use opus`, `use sonnet` or `use haiku`, for example
+`use opus: check the novelty of my redaction idea`. To change a task that has
+not started yet, send `/tier 12 opus`. The budget gate still applies: a forced
+Opus task above the ask limit still waits for your approval.
+
 | Command | What it does |
 |---|---|
 | `/tasks`, `/status <id>` | Open tasks; one task's detail, cost and history |
 | `/cancel <id>`, `/retry <id>` | Cancel a task; re-queue a failed or blocked one |
+| `/tier <id> <model>` | Change a task's model before it runs: opus, sonnet, haiku (or strong, standard, cheap) |
 | `/delete_task <id>` | Delete a task (asks for approval) |
 | `/note [kind] <text>` | Save a note; kinds: project, decision, preference, fact |
 | `/search <words>` | Search notes and past task results |
@@ -131,6 +139,13 @@ message** to answer it.
   use Haiku, `standard` uses Sonnet, `strong` uses Opus. The boss labels each
   task with a *kind* and `[router.kind_to_tier]` maps kinds to tiers. Change
   models or prices in the config; no code edits are needed.
+- **Model aliases** (`[router.aliases]`) map the words you can use in
+  "use opus: ..." to tiers.
+- **Per-agent settings** (`[agents.<name>]`, optional):
+  `monthly_cap_usd` stops one agent at its own cap even when the overall cap
+  has room, and `roles` sets the tier for each role inside a multi-role worker,
+  for example planner on Sonnet and builder on Opus. `/spend` shows each
+  capped agent as spent/cap.
 - **Every model call is logged** with model, tokens and cost (table
   `llm_calls`), and added to its task.
 - **Budget gate** (`[budget]`):

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,6 +17,9 @@ from ..config import ModelPrice, ModelTier, Settings
 
 class UnknownModelError(KeyError):
     pass
+
+
+_OVERRIDE = re.compile(r"^\s*use\s+([A-Za-z0-9_.-]+)\b[\s:,.-]*(.*)$", re.IGNORECASE | re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -50,6 +54,35 @@ class ModelRouter:
     @property
     def triage_tier(self) -> str:
         return self.settings.router.triage_tier
+
+    def resolve_tier(self, word: str) -> str | None:
+        """A tier name ("strong") or a model alias ("opus") -> tier, else None."""
+        w = word.strip().lower()
+        if w in self.settings.models:
+            return w
+        return self.settings.router.aliases.get(w)
+
+    def split_override(self, text: str) -> tuple[str | None, str]:
+        """Detect a leading "use <alias>" in a message, e.g. "use opus: ...".
+        Only model aliases count here, so ordinary phrases such as
+        "use cheap flights" are not mistaken for an override."""
+        match = _OVERRIDE.match(text)
+        if match:
+            tier = self.settings.router.aliases.get(match.group(1).lower())
+            if tier:
+                return tier, match.group(2).strip()
+        return None, text
+
+    def tier_for_role(self, agent: str, role: str, default: str | None = None) -> str:
+        """Model tier for one role inside a multi-role worker, from config."""
+        cfg = self.settings.agents.get(agent)
+        if cfg and role in cfg.roles:
+            return cfg.roles[role]
+        return default or self.settings.router.default_tier
+
+    def tier_names(self) -> str:
+        names = [t for t in self.settings.models if t != self.settings.router.triage_tier]
+        return ", ".join(names + list(self.settings.router.aliases))
 
     def spec(self, tier: str) -> ModelTier:
         try:

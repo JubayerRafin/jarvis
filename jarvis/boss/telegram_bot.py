@@ -19,6 +19,7 @@ COMMAND_MENU = [
     BotCommand("tasks", "Open and recent tasks"),
     BotCommand("status", "Task detail: /status <id>"),
     BotCommand("spend", "Spend this month"),
+    BotCommand("tier", "Change a task's model: /tier <id> opus"),
     BotCommand("approvals", "Pending approvals"),
     BotCommand("note", "Save a note"),
     BotCommand("search", "Search notes"),
@@ -57,6 +58,11 @@ def _int_arg(context: ContextTypes.DEFAULT_TYPE, index: int = 0) -> int:
         raise ValueError("Please give a number, e.g. /status 12") from None
 
 
+def _str_arg(context: ContextTypes.DEFAULT_TYPE, index: int) -> str:
+    args = context.args or []
+    return args[index] if len(args) > index else ""
+
+
 def build_application(token: str, allowed_chat_id: int, boss: Boss,
                       notifier: TelegramNotifier) -> Application:
     app = ApplicationBuilder().token(token).build()
@@ -82,6 +88,7 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
         "spend": lambda c: boss.spend_text(),
         "cancel": lambda c: boss.cancel(_int_arg(c)),
         "retry": lambda c: boss.retry(_int_arg(c)),
+        "tier": lambda c: boss.set_tier(_int_arg(c), _str_arg(c, 1)),
         "delete_task": lambda c: boss.delete_task(_int_arg(c)),
         "note": lambda c: boss.add_note(text_after(c)),
         "search": lambda c: boss.search_text(text_after(c)),

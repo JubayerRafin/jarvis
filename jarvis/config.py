@@ -46,6 +46,14 @@ class RouterConfig(BaseModel):
     triage_tier: str = "triage"
     default_tier: str = "cheap"
     kind_to_tier: dict[str, str] = Field(default_factory=dict)
+    aliases: dict[str, str] = Field(default_factory=dict)  # "opus" -> "strong"
+
+
+class AgentConfig(BaseModel):
+    """Optional per-agent settings."""
+
+    monthly_cap_usd: float | None = Field(default=None, gt=0)
+    roles: dict[str, str] = Field(default_factory=dict)    # role -> model tier
 
 
 class BudgetConfig(BaseModel):
@@ -90,6 +98,7 @@ class Settings(BaseModel):
     router: RouterConfig = Field(default_factory=RouterConfig)
     models: dict[str, ModelTier]
     prices: dict[str, ModelPrice]
+    agents: dict[str, AgentConfig] = Field(default_factory=dict)
     workers: WorkerConfig = Field(default_factory=WorkerConfig)
     approval: ApprovalConfig = Field(default_factory=ApprovalConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
@@ -98,14 +107,24 @@ class Settings(BaseModel):
 
     @model_validator(mode="after")
     def _check_references(self) -> "Settings":
-        tiers = {self.router.triage_tier, self.router.default_tier, *self.router.kind_to_tier.values()}
+        tiers = {self.router.triage_tier, self.router.default_tier, *self.router.kind_to_tier.values(),
+                 *self.router.aliases.values(),
+                 *(tier for agent in self.agents.values() for tier in agent.roles.values())}
         missing = sorted(t for t in tiers if t not in self.models)
         if missing:
             raise ValueError(f"router refers to undefined model tiers: {missing}")
         unpriced = sorted({m.model for m in self.models.values()} - set(self.prices))
         if unpriced:
             raise ValueError(f"no price configured for models: {unpriced}")
+        for name, agent in self.agents.items():
+            if agent.monthly_cap_usd and agent.monthly_cap_usd > self.budget.monthly_cap_usd:
+                raise ValueError(f"agents.{name}.monthly_cap_usd is above the overall cap")
+        self.router.aliases = {k.lower(): v for k, v in self.router.aliases.items()}
         return self
+
+    @property
+    def agent_caps(self) -> dict[str, float]:
+        return {name: a.monthly_cap_usd for name, a in self.agents.items() if a.monthly_cap_usd}
 
     def _resolve(self, p: str) -> Path:
         path = Path(p)

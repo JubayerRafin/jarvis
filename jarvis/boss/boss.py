@@ -21,7 +21,10 @@ log = logging.getLogger(__name__)
 
 HELP = """I am your boss agent. Send a task in plain words and I will plan, route and report it with its cost.
 
+Start a task with "use opus", "use sonnet" or "use haiku" to force a model.
+
 Tasks: /tasks · /status <id> · /cancel <id> · /retry <id> · /delete_task <id>
+Model: /tier <id> <opus|sonnet|haiku|strong|standard|cheap>
 Memory: /note [kind] <text> · /search <words> · /forget <note id>
 Approvals: /approvals · /approve <id> · /reject <id>
 Spend: /spend
@@ -48,8 +51,12 @@ class Boss:
                 self.ctx.queue.answer(task.id, text)
                 await send(f"👍 Thanks. #{task.id} is back in the queue.")
                 return
+        forced_tier, body = self.ctx.router.split_override(text)
+        if forced_tier and not body:
+            await send("Add the task after the model name, e.g. \"use opus: draft the abstract\".")
+            return
         try:
-            result = await self._triage(text)
+            result = await self._triage(body)
         except BudgetBlocked as exc:
             await send(f"⛔ {exc.decision.reason}")
             return
@@ -67,18 +74,24 @@ class Boss:
                 return
             result.action = "task" if result.description else "answer"
 
+        if forced_tier and result.action == "answer":
+            # A model was named, so treat the message as work for that model.
+            result.action = "task"
+            result.title = result.title or body.split("\n", 1)[0][:60]
+            result.description = result.description or body
+
         if result.action == "answer":
             await send(result.reply or "OK.")
             return
 
         router = self.ctx.router
-        tier = router.tier_for_kind(result.kind)
+        tier = forced_tier or router.tier_for_kind(result.kind)
         estimate = router.estimate_task_cost(
             tier, estimate_tokens(result.description) + 1500)
-        model = short_model(router.spec(tier).model)
+        model = short_model(router.spec(tier).model) + (" (your choice)" if forced_tier else "")
         if result.action == "clarify":
             task = self.ctx.queue.create(
-                result.title, result.description or text, tier=tier, kind=result.kind,
+                result.title, result.description or body, tier=tier, kind=result.kind,
                 priority=result.priority_number, deadline=result.deadline_iso,
                 estimated_cost_usd=estimate, status="needs_input", question=result.reply)
             msg_id = await send(f"❓ #{task.id} {result.reply}\n(Reply to this message to answer.)")
@@ -87,9 +100,10 @@ class Boss:
             return
 
         task = self.ctx.queue.create(
-            result.title, result.description or text, tier=tier, kind=result.kind,
+            result.title, result.description or body, tier=tier, kind=result.kind,
             priority=result.priority_number, deadline=result.deadline_iso, estimated_cost_usd=estimate)
-        log.info("task created", extra={"task_id": task.id, "agent": self.name, "tier": tier})
+        log.info("task created", extra={"task_id": task.id, "agent": self.name, "tier": tier,
+                                        "forced": bool(forced_tier)})
         await send(f"📋 #{task.id} queued: {task.title}\n{model} · est {usd(estimate)}")
 
     async def _triage(self, text: str) -> triage.TriageResult:
@@ -136,6 +150,16 @@ class Boss:
     def cancel(self, task_id: int) -> str:
         self.ctx.queue.cancel(task_id)
         return f"#{task_id} cancelled."
+
+    def set_tier(self, task_id: int, word: str) -> str:
+        router = self.ctx.router
+        tier = router.resolve_tier(word) if word else None
+        if tier is None or tier == router.triage_tier:
+            return f"Usage: /tier <id> <model>. Choices: {router.tier_names()}"
+        task = self.ctx.queue.get(task_id)
+        estimate = router.estimate_task_cost(tier, estimate_tokens(task.description) + 1500)
+        self.ctx.queue.set_tier(task_id, tier, estimate)
+        return f"#{task_id} now uses {short_model(router.spec(tier).model)} · est {usd(estimate)}"
 
     def retry(self, task_id: int) -> str:
         self.ctx.queue.retry(task_id)

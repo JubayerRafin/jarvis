@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
 
         db = Database(settings.db_path)
         applied = db.migrate()
-        budget = BudgetGate(db, settings.budget, settings.tz)
+        budget = BudgetGate(db, settings.budget, settings.tz, agent_caps=settings.agent_caps)
         if args.command == "check":
             print(f"config:   {settings.base_dir}")
             print(f"database: {settings.db_path} (migrations applied now: {applied or 'none'})")

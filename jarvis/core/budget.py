@@ -5,6 +5,8 @@ Rules:
 - Past the cap nothing runs. In the last `essential_reserve_usd` of the cap
   only essential work runs (reading your messages, short replies).
 - Tasks estimated above `ask_above_usd` need your approval first.
+- An agent with its own monthly cap stops at that cap, even if the overall
+  cap still has room.
 - Warnings fire once per month at each `warn_at` threshold.
 """
 
@@ -38,11 +40,13 @@ class BudgetBlocked(Exception):
 
 class BudgetGate:
     def __init__(self, db: Database, cfg: BudgetConfig, tz: tzinfo,
-                 now: Callable[[], datetime] = utcnow) -> None:
+                 now: Callable[[], datetime] = utcnow,
+                 agent_caps: dict[str, float] | None = None) -> None:
         self.db = db
         self.cfg = cfg
         self.tz = tz
         self._now = now
+        self.agent_caps = dict(agent_caps or {})
 
     @property
     def cap(self) -> float:
@@ -58,8 +62,15 @@ class BudgetGate:
         )
         return round(float(row["total"]), 6)
 
+    def spent_by(self, agent: str, month: str | None = None) -> float:
+        row = self.db.query_one(
+            "SELECT COALESCE(SUM(cost_usd), 0) AS total FROM llm_calls WHERE month = ? AND agent = ?",
+            (month or self.month_key(), agent),
+        )
+        return round(float(row["total"]), 6)
+
     def check(self, worst_case_usd: float, typical_usd: float | None = None,
-              essential: bool = False) -> BudgetDecision:
+              essential: bool = False, agent: str | None = None) -> BudgetDecision:
         spent, cap = self.spent(), self.cap
         reserve_floor = cap - self.cfg.essential_reserve_usd
 
@@ -72,6 +83,12 @@ class BudgetGate:
         if not essential and spent + worst_case_usd > reserve_floor:
             return deny(f"Only ${cap - spent:.2f} of the ${cap:.2f} cap is left. "
                         "Non-essential work is stopped to protect the cap.")
+        agent_cap = self.agent_caps.get(agent) if agent else None
+        if agent_cap is not None:
+            agent_spent = self.spent_by(agent)
+            if agent_spent + worst_case_usd > agent_cap:
+                return deny(f"Agent '{agent}' reached its ${agent_cap:.2f} monthly cap "
+                            f"(spent ${agent_spent:.2f}).")
         expected = typical_usd if typical_usd is not None else worst_case_usd
         needs_approval = not essential and expected > self.cfg.ask_above_usd
         reason = (f"Estimated ${expected:.2f}, above the ${self.cfg.ask_above_usd:.2f} ask limit."
@@ -129,8 +146,11 @@ class BudgetGate:
             )
             return [dict(r) for r in rows]
 
+        by_agent = group("agent")
+        for row in by_agent:
+            row["cap"] = self.agent_caps.get(row["name"])
         return {"month": month, "spent": self.spent(month), "cap": self.cap,
-                "by_agent": group("agent"), "by_model": group("model")}
+                "by_agent": by_agent, "by_model": group("model")}
 
     def forecast(self) -> float:
         """Straight-line projection of this month's spend."""

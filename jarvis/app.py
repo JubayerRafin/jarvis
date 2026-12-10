@@ -81,7 +81,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     db.migrate()
     queue = TaskQueue(db, now)
     router = ModelRouter(settings)
-    budget = BudgetGate(db, settings.budget, settings.tz, now)
+    budget = BudgetGate(db, settings.budget, settings.tz, now, agent_caps=settings.agent_caps)
     approvals = ApprovalGate(db, settings.approval.expiry_hours, now)
     memory = Memory(db, now)
     plugins = PluginRegistry(db, approvals, now)

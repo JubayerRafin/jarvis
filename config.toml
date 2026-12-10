@@ -29,6 +29,13 @@ research = "strong"
 paper = "strong"
 hard = "strong"
 
+# Start a task message with "use <name>" to force a model tier,
+# e.g. "use opus: check novelty of my redaction idea".
+[router.aliases]
+haiku = "cheap"
+sonnet = "standard"
+opus = "strong"
+
 # Model tiers. effort: low | medium | high | xhigh | max.
 # max_tokens is also the worst-case output used by the budget gate.
 [models.triage]
@@ -102,6 +109,20 @@ input = 5.00
 output = 25.00
 cache_write = 6.25
 cache_read = 0.50
+
+# Optional per-agent settings.
+#   monthly_cap_usd: this agent can never spend more than this per month,
+#                    even when the overall cap has room left.
+#   roles:           model tier for each role inside a multi-role worker.
+# Agents today: "boss" (reads your messages) and "general" (runs tasks).
+# Capping "boss" means it stops reading messages once its cap is reached.
+#
+# [agents.general]
+# monthly_cap_usd = 80.0
+#
+# [agents.student_projects]
+# monthly_cap_usd = 30.0
+# roles = { planner = "standard", builder = "strong", reviewer = "standard" }
 
 [workers]
 concurrency = 1             # tasks run one at a time

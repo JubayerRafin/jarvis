@@ -84,7 +84,7 @@ class LLMClient:
         spec = self.router.spec(tier)
         input_estimate = estimate_tokens(system, messages, tools, output_format)
         worst = self.router.worst_case_cost(tier, input_estimate)
-        decision = self.budget.check(worst_case_usd=worst, essential=essential)
+        decision = self.budget.check(worst_case_usd=worst, essential=essential, agent=agent)
         if not decision.allowed:
             log.warning("model call blocked by budget", extra={
                 "task_id": task_id, "agent": agent, "purpose": purpose, "reason": decision.reason})

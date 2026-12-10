@@ -60,7 +60,7 @@ class WorkerPool:
             input_tokens = worker.estimate_input_tokens(task)
             typical = router.estimate_task_cost(task.tier, input_tokens)
             worst = router.worst_case_cost(task.tier, input_tokens)
-            decision = self.budget.check(worst, typical, essential=task.essential)
+            decision = self.budget.check(worst, typical, essential=task.essential, agent=worker.name)
             if not decision.allowed:
                 queue.transition(task.id, "blocked_budget", detail=decision.reason)
                 await ctx.notifier.send(f"⛔ #{task.id} blocked: {decision.reason}\nUse /retry {task.id} later.")
