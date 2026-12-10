@@ -35,9 +35,12 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 
 echo "==> systemd service"
-sed "s#/opt/jarvis#$APP_DIR#g" "$APP_DIR/deploy/jarvis.service" > /etc/systemd/system/jarvis.service
+for unit in jarvis.service jarvis-health.service jarvis-health.timer; do
+    sed "s#/opt/jarvis#$APP_DIR#g" "$APP_DIR/deploy/$unit" > "/etc/systemd/system/$unit"
+done
 systemctl daemon-reload
 systemctl enable jarvis >/dev/null
+systemctl enable --now jarvis-health.timer >/dev/null
 
 echo "==> Firewall: SSH only (the bot uses outbound polling, no open ports)"
 ufw allow OpenSSH >/dev/null

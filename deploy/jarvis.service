@@ -2,11 +2,16 @@
 Description=JARVIS personal agent system (Telegram boss + workers)
 After=network-online.target
 Wants=network-online.target
-StartLimitIntervalSec=600
-StartLimitBurst=10
+# Keep retrying forever; the 5-minute health check alerts you if it keeps failing.
+StartLimitIntervalSec=0
 
 [Service]
-Type=simple
+# The bot tells systemd when it is ready and sends a heartbeat; if the
+# heartbeat stops for WatchdogSec, systemd restarts it.
+Type=notify
+NotifyAccess=main
+WatchdogSec=180
+TimeoutStartSec=120
 User=jarvis
 Group=jarvis
 WorkingDirectory=/opt/jarvis
@@ -16,7 +21,7 @@ Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/opt/jarvis/.venv/bin/python -m jarvis run
 Restart=always
-RestartSec=10
+RestartSec=15
 TimeoutStopSec=90
 
 # Hardening: code is read-only to the service; only data/ is writable.

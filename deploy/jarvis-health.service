@@ -1,0 +1,21 @@
+[Unit]
+Description=JARVIS health check (service, heartbeat, Telegram, disk, backups)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=jarvis
+Group=jarvis
+WorkingDirectory=/opt/jarvis
+EnvironmentFile=/etc/jarvis/jarvis.env
+Environment=JARVIS_CONFIG=/opt/jarvis/config.toml
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/jarvis/.venv/bin/python -m jarvis health
+# A failed check is reported to you on Telegram; it is not a unit failure.
+SuccessExitStatus=1
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/jarvis/data

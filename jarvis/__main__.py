@@ -3,6 +3,7 @@
     python -m jarvis            run the bot (default)
     python -m jarvis check      validate config and secrets, migrate the database
     python -m jarvis spend      print this month's spend
+    python -m jarvis health     one health check (run every 5 minutes by a systemd timer)
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from .logging_setup import Redactor, setup_logging
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="jarvis")
-    parser.add_argument("command", nargs="?", default="run", choices=["run", "check", "spend"])
+    parser.add_argument("command", nargs="?", default="run", choices=["run", "check", "spend", "health"])
     parser.add_argument("--config", help="path to config.toml")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
@@ -32,6 +33,10 @@ def main(argv: list[str] | None = None) -> int:
     secret_values = [s.get_secret_value() for s in
                      (secrets.anthropic_api_key, secrets.telegram_bot_token, secrets.github_token) if s]
     setup_logging(settings.app.log_level, settings.log_path, Redactor(secret_values))
+
+    if args.command == "health":
+        from .health.check import run_health
+        return run_health(settings, secrets)
 
     if args.command in ("check", "spend"):
         from .boss.reports import spend_report
