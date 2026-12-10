@@ -44,11 +44,21 @@ def _norm(title: str) -> str:
 
 class PaperSearch:
     def __init__(self, transport: httpx.AsyncBaseTransport | None = None, timeout: float = 20.0) -> None:
-        self._http = httpx.AsyncClient(timeout=timeout, transport=transport,
-                                       headers={"User-Agent": USER_AGENT})
+        self._transport = transport
+        self._timeout = timeout
+        self._client: httpx.AsyncClient | None = None
+
+    @property
+    def _http(self) -> httpx.AsyncClient:
+        # Created on first use: building an HTTP client loads TLS certificates, which is slow.
+        if self._client is None:
+            self._client = httpx.AsyncClient(timeout=self._timeout, transport=self._transport,
+                                             headers={"User-Agent": USER_AGENT})
+        return self._client
 
     async def aclose(self) -> None:
-        await self._http.aclose()
+        if self._client is not None:
+            await self._client.aclose()
 
     async def _arxiv(self, query: str, limit: int) -> list[Paper]:
         words = re.findall(r"[\w-]+", query)[:8]
