@@ -65,4 +65,4 @@ until approved. Each plug-in is added only after approval, read-only first.
 - Agent debate
 - Self-improvement loop
 - Multi-language replies
-- Web dashboard
+- [x] Web dashboard: JARVIS-style HUD, live agent network, comms, approvals, spend charts, all sections; Telegram-code login

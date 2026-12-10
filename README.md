@@ -102,6 +102,50 @@ section 6). Tasks that were running during a restart are re-queued.
 
 ---
 
+## Web dashboard
+
+Everything you can do in Telegram, plus a live view of everything going on.
+It is styled as a JARVIS heads-up display.
+
+- **HUD:** a budget gauge, a live network of the boss and every agent that
+  lights up while it works, running and queued operations, approvals with
+  Authorize and Deny buttons, today's timeline with a "now" marker, upcoming
+  scheduled jobs, the dev-team project, system vitals, and **Comms**. Comms
+  shows every message JARVIS sends you, mirrored from Telegram, and you can
+  type to the boss and reply to its questions there.
+- **Pages:** Ops (tasks with details, cancel, retry, change model), Spend
+  (30-day chart, by agent and model, costliest tasks), Time (calendar and
+  reminders), Jobs (pipeline board), Drafts (with copy buttons), Memory
+  search, Files, Plug-ins (approve or revoke), and Systems (health and the
+  weekly digest).
+- **Login without passwords:** press "Send code to my Telegram" and type the
+  6-digit code JARVIS sends you. Codes last 10 minutes and allow 5 attempts,
+  and at most 5 codes can be requested per hour. Sessions last 14 days
+  (`[web] session_days`).
+- **Security:** it listens only on the server itself (`127.0.0.1:8710`); the
+  config refuses anything else. Cookies are HttpOnly and SameSite=Strict, and
+  every action needs a header a cross-site page cannot send. A strict content
+  security policy applies, the page loads nothing from other sites, and all
+  text, including email subjects and buyer messages, is shown as plain text.
+
+**Open it from your laptop** with an SSH tunnel (nothing to install):
+```bash
+ssh -L 8710:127.0.0.1:8710 root@YOUR_SERVER_IP
+```
+then browse to http://localhost:8710 while that SSH session is open.
+
+**Optional, on your own domain with HTTPS:** see `deploy/Caddyfile.example`
+(Caddy gets the certificate automatically), then set `[web] public = true`.
+
+**Preview the design locally** without keys, using sample data:
+`python scripts/dashboard_demo.py`, then open
+http://127.0.0.1:8711/demo-login.
+
+The dashboard runs inside the bot's own process, so it adds only a few tens
+of MB of memory; a Hostinger KVM 1 is plenty.
+
+---
+
 ## 3. Using the boss
 
 Send a task in plain words, for example *"Draft a 150-word abstract for the
@@ -712,13 +756,14 @@ jarvis/
   files/               files and notes: extraction, summaries, full-text search
   mail/                email triage: read-only Gmail client, sorting, reply drafts
   prep.py              study and internship prep commands (coach worker in workers/)
+  web/                 dashboard: server, Telegram-code login, feed, and the HUD front end (static/)
   applications/        application helper: master CV, honesty check, document delivery
   health/              heartbeat and watchdog, health check, backups, weekly digest
   attribution.py       AI-attribution rules (hooks and GitHub client)
   workers/             worker interface, tool-loop base, general and schedule workers, pool
   plugins/             plug-in registry and the example clock plug-in
   app.py, __main__.py  wiring and entry point
-scripts/               attribution scanner, hook installer, one-time Gmail sign-in
+scripts/               attribution scanner, hook installer, one-time Gmail sign-in, dashboard demo
 hooks/                 git hooks
 deploy/                setup, systemd units (bot, 5-minute health timer), restart, update, backup, CLI
 tests/                 unit and smoke tests (mocked model and Telegram)

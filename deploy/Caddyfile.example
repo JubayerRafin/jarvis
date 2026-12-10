@@ -1,0 +1,16 @@
+# Optional: the JARVIS dashboard on your own domain over HTTPS.
+# 1. Point a DNS A record (e.g. jarvis.example.com) at the server's IP.
+# 2. sudo apt install -y caddy
+# 3. Copy this file to /etc/caddy/Caddyfile, replace the domain, then:
+#    sudo ufw allow 80,443/tcp && sudo systemctl reload caddy
+# 4. In config.toml set [web] public = true (Secure-only cookies) and restart JARVIS.
+# Caddy gets and renews the HTTPS certificate automatically.
+
+jarvis.example.com {
+    encode gzip
+    reverse_proxy 127.0.0.1:8710
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        -Server
+    }
+}
