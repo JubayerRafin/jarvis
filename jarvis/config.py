@@ -104,6 +104,16 @@ class ScheduleConfig(BaseModel):
         return self
 
 
+class GitHubConfig(BaseModel):
+    owner: str = ""                      # default owner for short repo names
+    author_name: str = ""                # every commit uses this identity
+    author_email: str = ""
+    protected_branches: list[str] = Field(default_factory=lambda: ["main", "master"])
+    api_url: str = "https://api.github.com"
+    max_files_per_pr: int = Field(default=20, ge=1)
+    max_file_bytes: int = Field(default=200_000, ge=1)
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -119,6 +129,7 @@ class Settings(BaseModel):
     approval: ApprovalConfig = Field(default_factory=ApprovalConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
+    github: GitHubConfig = Field(default_factory=GitHubConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 
@@ -181,6 +192,7 @@ class Secrets:
     anthropic_api_key: SecretStr | None
     telegram_bot_token: SecretStr | None
     telegram_allowed_chat_id: int | None
+    github_token: SecretStr | None = None
 
     @classmethod
     def from_env(cls) -> "Secrets":
@@ -197,4 +209,5 @@ class Secrets:
             anthropic_api_key=secret("ANTHROPIC_API_KEY"),
             telegram_bot_token=secret("TELEGRAM_BOT_TOKEN"),
             telegram_allowed_chat_id=chat_id,
+            github_token=secret("GITHUB_TOKEN"),
         )

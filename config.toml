@@ -144,5 +144,13 @@ deadline_days_ahead = 7       # deadlines shown in the briefing
 catchup_hours = 6             # skip a daily job missed by more than this (bot was down)
 check_seconds = 30            # how often due reminders are checked
 
+[github]
+owner = "JubayerRafin"                 # repo names without an owner use this
+author_name = "Jubayer"                # every commit made by JARVIS uses this identity
+author_email = "mjhossain808@gmail.com"
+protected_branches = ["main", "master"]  # JARVIS never writes to these or the default branch
+max_files_per_pr = 20
+max_file_bytes = 200000
+
 [telegram]
 max_message_chars = 3500

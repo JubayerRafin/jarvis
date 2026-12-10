@@ -21,6 +21,8 @@ _SECRET_ENV_HINTS = ("KEY", "TOKEN", "SECRET", "PASSWORD")
 _SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),          # Anthropic keys
     re.compile(r"\b\d{6,12}:[A-Za-z0-9_\-]{30,}\b"),    # Telegram bot tokens
+    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"),  # GitHub tokens
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),     # GitHub fine-grained tokens
 )
 _STANDARD_ATTRS = set(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
 REDACTED = "[REDACTED]"
