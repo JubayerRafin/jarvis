@@ -15,10 +15,12 @@ You ── Telegram ── Boss ─┬─ Task queue      (SQLite: status, owner
                          ├─ Approval gate   (outward / irreversible / spend)
                          ├─ Budget gate     (monthly cap, 70% / 90% warnings)
                          ├─ Plug-in layer   (off until approved, read before write)
-                         └─ Workers         (Phase 1: general worker)
+                         ├─ Scheduler       (reminders, daily briefing)
+                         └─ Workers         (general, schedule)
 ```
 
-Status: **Phase 1** (core and boss). See [BACKLOG.md](BACKLOG.md) for later phases.
+Status: **Phase 1** done; **Phase 2** in progress (schedule manager built).
+See [BACKLOG.md](BACKLOG.md) for what comes next.
 
 ---
 
@@ -131,6 +133,44 @@ Opus task above the ask limit still waits for your approval.
 | `/spend` | Spend this month by agent and model, with a forecast |
 | `/plugins`, `/plugin_approve <name> read\|write`, `/plugin_revoke <name>` | Plug-in access |
 
+### Schedule manager
+
+Times are Korea time (`[app] timezone` in `config.toml`). Write a time as
+`YYYY-MM-DD HH:MM`, a date as `YYYY-MM-DD`, or just `HH:MM` for the next time
+that clock time comes round.
+
+- **In plain words:** "add my exam on Dec 20 at 10", "what do I have next
+  week?", "remind me tomorrow at 7 to call home". The boss routes these to the
+  schedule worker on the cheapest model (about $0.002 each).
+- **Morning briefing:** every day at 08:00 you get today's events, overlaps,
+  deadlines for the next 7 days (calendar deadlines and task deadlines), what
+  is waiting on you, and this month's spend, plus a short suggested plan from
+  the cheap model. Change the time with `/briefing 07:30`.
+- **Reminders:** events get a reminder 30 minutes before by default
+  (`[schedule] event_reminder_minutes`). Reminders survive restarts; one that
+  was due while the bot was offline is still sent, marked late.
+- **Approval rule:** adding events and reminders is direct. Moving or
+  cancelling an event always asks you first. The local calendar cannot invite
+  people.
+- **Google Calendar** is not connected. Its interface is in
+  `jarvis/schedule/google.py`; it becomes a plug-in only after you approve it,
+  read-only first. Until then everything uses the local calendar.
+
+These commands never call a model, so they cost nothing:
+
+| Command | What it does |
+|---|---|
+| `/today` | Today's briefing without the model's suggested plan |
+| `/agenda [days]` | Events and deadlines for the next days (default 7) |
+| `/event <when> [category] <title>` | Add an event, e.g. `/event 2026-12-20 10:00 study Exam` |
+| `/deadline <date> [category] <title>` | Add a deadline, e.g. `/deadline 2026-12-24 paper Submit draft` |
+| `/remind <when> <text>` | One-off reminder, e.g. `/remind 19:30 call home` |
+| `/reminders`, `/unremind <id>` | List or cancel reminders |
+| `/briefing [HH:MM\|off\|now]` | Show, change, turn off, or send the briefing now |
+| `/move_event <id> <when>`, `/cancel_event <id>` | Move or cancel an event (asks for approval) |
+
+Categories: project, paper, fiverr, internship, study, personal, other.
+
 ---
 
 ## 4. Costs and the budget
@@ -168,6 +208,8 @@ Typical prices (see `config.toml` for the exact rates):
 | Task | Tier | Typical cost |
 |---|---|---|
 | Boss reading a message | triage (Haiku) | under $0.001 |
+| Morning briefing with suggested plan | cheap (Haiku) | about $0.002 |
+| Schedule request in plain words | cheap (Haiku) | about $0.002 |
 | Routine task | cheap (Haiku) | about $0.002 |
 | Drafting or analysis | standard (Sonnet) | about $0.06 |
 | Hard coding or paper reasoning | strong (Opus) | about $0.40 |
@@ -265,8 +307,9 @@ config.toml            settings: models, prices, cap, thresholds (no secrets)
 .env.example           names of the secret environment variables
 jarvis/
   boss/                boss logic, triage, reports, Telegram layer
-  core/                db + migrations, queue, router, budget, approval, memory, llm
-  workers/             worker interface, general worker, worker pool
+  core/                db + migrations, queue, router, budget, approval, memory, llm, scheduler
+  schedule/            local calendar, schedule service, briefing, commands, Google interface
+  workers/             worker interface, tool-loop base, general and schedule workers, pool
   plugins/             plug-in registry and the example clock plug-in
   app.py, __main__.py  wiring and entry point
 scripts/               attribution scanner

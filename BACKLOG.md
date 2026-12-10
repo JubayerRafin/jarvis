@@ -15,10 +15,12 @@ until approved. Each plug-in is added only after approval, read-only first.
 
 ## Phase 2: Worker agents and the attribution rule
 
+- [x] Groundwork: worker routing, scheduler for timed jobs, model override (`use opus`, `/tier`), per-role tiers, per-agent caps
+
 - [ ] Fiverr agent, draft-only (bids, gig/profile edits, buyer replies). Never sends.
 - [ ] Student-projects team (one project at a time)
 - [ ] Research/paper agent for TransformX (novelty checked newest to oldest)
-- [ ] Schedule manager (daily plan, deadlines, reminders, morning briefing; Google Calendar behind a plug-in, local fallback first)
+- [x] Schedule manager (daily plan, deadlines, reminders, morning briefing; Google Calendar behind a plug-in, local fallback first)
 - [ ] GitHub manager (issues as tasks, branches, draft PRs only, CI status, portfolio, backup)
 - [ ] No visible AI contributor across all managed repos (settings + pre-push scan)
 
