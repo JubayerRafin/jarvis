@@ -79,6 +79,7 @@ class Draft:
     task_id: int | None
     created_at: str
     updated_at: str
+    job_id: int | None = None
 
     @classmethod
     def from_row(cls, row) -> "Draft":
@@ -91,25 +92,30 @@ class DraftStore:
         self._now = now
 
     def add(self, kind: str, title: str, body: str, *, recipient: str = "",
-            task_id: int | None = None, channel: str = "fiverr") -> Draft:
-        if kind not in KINDS:
+            task_id: int | None = None, channel: str = "fiverr", job_id: int | None = None,
+            kinds: tuple[str, ...] = KINDS) -> Draft:
+        if kind not in kinds:
             kind = "other"
         if not body.strip():
             raise ValueError("A draft cannot be empty.")
         now = iso(self._now())
         cur = self.db.execute(
-            "INSERT INTO drafts (channel, kind, title, recipient, body, task_id, created_at, updated_at)"
-            " VALUES (?,?,?,?,?,?,?,?)",
+            "INSERT INTO drafts (channel, kind, title, recipient, body, task_id, job_id, created_at, updated_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
             (channel, kind, (title.strip() or kind.title())[:200], recipient.strip()[:100], body.strip(),
-             task_id, now, now))
+             task_id, job_id, now, now))
         return self.get(cur.lastrowid)
 
     def get(self, draft_id: int) -> Draft | None:
         row = self.db.query_one("SELECT * FROM drafts WHERE id = ?", (draft_id,))
         return Draft.from_row(row) if row else None
 
-    def recent(self, limit: int = 10, channel: str = "fiverr") -> list[Draft]:
-        rows = self.db.query("SELECT * FROM drafts WHERE channel = ? ORDER BY id DESC LIMIT ?", (channel, limit))
+    def recent(self, limit: int = 10, channel: str = "fiverr", job_id: int | None = None) -> list[Draft]:
+        if job_id is not None:
+            rows = self.db.query("SELECT * FROM drafts WHERE channel = ? AND job_id = ? ORDER BY id DESC LIMIT ?",
+                                 (channel, job_id, limit))
+        else:
+            rows = self.db.query("SELECT * FROM drafts WHERE channel = ? ORDER BY id DESC LIMIT ?", (channel, limit))
         return [Draft.from_row(r) for r in rows]
 
     def set_status(self, draft_id: int, status: str) -> Draft:

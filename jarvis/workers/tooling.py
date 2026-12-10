@@ -49,6 +49,7 @@ def tool_def(name: str, description: str, properties: dict, required: list[str])
 
 class ToolWorker(Worker):
     instructions: str = ""
+    max_turns: int | None = None   # tool rounds per task; None = [workers] max_tool_turns
 
     def extra_tools(self, ctx: WorkerContext) -> list[ExtraTool]:
         return []
@@ -154,7 +155,8 @@ class ToolWorker(Worker):
         messages: list[dict] = [{"role": "user", "content": prompt}]
         container = None
 
-        for _ in range(settings.workers.max_tool_turns):
+        turns = self.max_turns or settings.workers.max_tool_turns
+        for _ in range(turns):
             res = await ctx.llm.call(tier=task.tier, system=system, messages=messages, tools=tools,
                                      agent=self.name, purpose="task", task_id=task.id,
                                      essential=task.essential, cache=True, container=container)
@@ -191,5 +193,4 @@ class ToolWorker(Worker):
                 return WorkerOutcome("needs_input", question)
             messages.append({"role": "user", "content": results})
 
-        return WorkerOutcome("failed", f"Stopped after {settings.workers.max_tool_turns} tool rounds "
-                                       "without a final answer.")
+        return WorkerOutcome("failed", f"Stopped after {turns} tool rounds without a final answer.")

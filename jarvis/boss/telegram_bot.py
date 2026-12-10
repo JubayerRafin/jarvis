@@ -183,6 +183,13 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
             "job_watch_remove": lambda c: jb.watch_remove(_int_arg(c)),
             "job_watch_now": lambda c: jb.watch_now(),
         })
+    if boss.applications is not None:
+        ap = boss.applications
+        routes.update({
+            "cv": lambda c: ap.cv(_rest(c)),
+            "apply": lambda c: ap.apply(_rest(c) or " ".join(c.args or [])),
+            "app_docs": lambda c: ap.docs(_str_arg(c, 0)),
+        })
     if boss.health is not None:
         hc = boss.health
         routes.update({

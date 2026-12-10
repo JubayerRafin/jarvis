@@ -35,6 +35,8 @@ from .plugins import clock
 from .research import papers as papers_plugin
 from .research import web as web_plugin
 from .research.commands import ResearchCommands
+from .applications.helper import ApplicationCommands, ApplicationHelper
+from .applications.helper import manifest as applications_manifest
 from .jobs.store import JobStore
 from .jobs.tracker import JobCommands, JobTracker, JobWatch
 from .jobs.tracker import manifest as jobs_manifest
@@ -49,6 +51,7 @@ from .timeutil import parse_iso, utcnow
 from .workers.base import WorkerContext
 from .workers.devteam import DevTeamWorker
 from .workers.fiverr import FiverrWorker
+from .workers.applications import ApplicationsWorker
 from .workers.jobs import JobsWorker
 from .workers.general import GeneralWorker
 from .workers.github import GitHubWorker
@@ -85,6 +88,7 @@ class Services:
     digest: Digest | None = None
     scout: Scout | None = None
     jobs: JobTracker | None = None
+    applications_helper: ApplicationHelper | None = None
 
     def ensure_health_jobs(self) -> None:
         """Nightly backup and the daily digest check (it sends only on the configured weekday)."""
@@ -164,6 +168,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     plugins.register(papers_plugin.build(paper_search))
     plugins.register(scout_manifest())
     plugins.register(jobs_manifest())
+    plugins.register(applications_manifest())
     register_core_actions(approvals, queue, memory)
     llm = LLMClient(backend, router, budget)
     calendar = LocalCalendar(db, settings.tz, now)
@@ -179,11 +184,12 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
                         approvals=approvals, plugins=plugins, notifier=notifier, now=now)
     drafts = DraftStore(db, now)
     job_tracker = JobTracker(ctx, JobStore(db, now), schedule, KV(db, now), plugins)
+    app_helper = ApplicationHelper(ctx, drafts, job_tracker, KV(db, now), plugins)
     devteam = DevTeam(ctx, ProjectStore(db, now), github)
     devteam.register_actions(approvals)
     workers = {"general": GeneralWorker(), "schedule": ScheduleWorker(schedule), "github": GitHubWorker(),
                "research": ResearchWorker(), "fiverr": FiverrWorker(drafts), "devteam": DevTeamWorker(devteam),
-               "jobs": JobsWorker(job_tracker)}
+               "jobs": JobsWorker(job_tracker), "applications": ApplicationsWorker(app_helper)}
     pool = WorkerPool(ctx, budget, workers)
     boss = Boss(ctx, budget, {name: w.description for name, w in workers.items() if w.routable})
     briefing = Briefing(ctx, budget, schedule)
@@ -222,6 +228,8 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     services.jobs = job_tracker
     job_watch = JobWatch(job_tracker)
     boss.jobs = JobCommands(job_tracker, job_watch)
+    boss.applications = ApplicationCommands(app_helper)
+    services.applications_helper = app_helper
 
     async def job_watch_run(job: Job, late) -> None:
         if now().astimezone(settings.tz).strftime("%a") in settings.jobs.watch_days:
