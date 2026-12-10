@@ -1,0 +1,211 @@
+"""The boss/orchestrator: receives the owner's messages and commands,
+creates tasks, routes them, and reports back. Telegram-agnostic so it can be
+tested without Telegram."""
+
+from __future__ import annotations
+
+import logging
+
+from ..core.approval import ApprovalError
+from ..core.budget import BudgetBlocked, BudgetGate
+from ..core.memory import NOTE_KINDS
+from ..core.queue import OPEN_STATUSES, InvalidTransition, TaskNotFound
+from ..core.router import estimate_tokens, short_model
+from ..plugins.registry import PluginError
+from ..timeutil import utcnow
+from ..workers.base import WorkerContext
+from . import triage
+from .reports import budget_alert, spend_report, task_detail, task_line, usd
+
+log = logging.getLogger(__name__)
+
+HELP = """I am your boss agent. Send a task in plain words and I will plan, route and report it with its cost.
+
+Tasks: /tasks · /status <id> · /cancel <id> · /retry <id> · /delete_task <id>
+Memory: /note [kind] <text> · /search <words> · /forget <note id>
+Approvals: /approvals · /approve <id> · /reject <id>
+Spend: /spend
+Plug-ins: /plugins · /plugin_approve <name> read|write · /plugin_revoke <name>
+Reply to a ❓ question message to answer it."""
+
+
+class Boss:
+    name = "boss"
+
+    def __init__(self, ctx: WorkerContext, budget: BudgetGate) -> None:
+        self.ctx = ctx
+        self.budget = budget
+
+    # ---- free-text messages ----------------------------------------------
+    async def handle_message(self, text: str, reply_to_message_id: int | None = None) -> None:
+        text = text.strip()
+        if not text:
+            return
+        send = self.ctx.notifier.send
+        if reply_to_message_id is not None:
+            task = self.ctx.queue.find_by_question_message(reply_to_message_id)
+            if task is not None:
+                self.ctx.queue.answer(task.id, text)
+                await send(f"👍 Thanks. #{task.id} is back in the queue.")
+                return
+        try:
+            result = await self._triage(text)
+        except BudgetBlocked as exc:
+            await send(f"⛔ {exc.decision.reason}")
+            return
+        except triage.TriageError as exc:
+            await send(str(exc))
+            return
+        finally:
+            await self._budget_alerts()
+
+        if result.action == "answer_question":
+            task = self.ctx.queue.find(result.answers_task_id)
+            if task is not None and task.status == "needs_input":
+                self.ctx.queue.answer(task.id, text)
+                await send(f"👍 Thanks. #{task.id} is back in the queue.")
+                return
+            result.action = "task" if result.description else "answer"
+
+        if result.action == "answer":
+            await send(result.reply or "OK.")
+            return
+
+        router = self.ctx.router
+        tier = router.tier_for_kind(result.kind)
+        estimate = router.estimate_task_cost(
+            tier, estimate_tokens(result.description) + 1500)
+        model = short_model(router.spec(tier).model)
+        if result.action == "clarify":
+            task = self.ctx.queue.create(
+                result.title, result.description or text, tier=tier, kind=result.kind,
+                priority=result.priority_number, deadline=result.deadline_iso,
+                estimated_cost_usd=estimate, status="needs_input", question=result.reply)
+            msg_id = await send(f"❓ #{task.id} {result.reply}\n(Reply to this message to answer.)")
+            if msg_id is not None:
+                self.ctx.queue.set_question_message(task.id, msg_id)
+            return
+
+        task = self.ctx.queue.create(
+            result.title, result.description or text, tier=tier, kind=result.kind,
+            priority=result.priority_number, deadline=result.deadline_iso, estimated_cost_usd=estimate)
+        log.info("task created", extra={"task_id": task.id, "agent": self.name, "tier": tier})
+        await send(f"📋 #{task.id} queued: {task.title}\n{model} · est {usd(estimate)}")
+
+    async def _triage(self, text: str) -> triage.TriageResult:
+        settings, ctx = self.ctx.settings, self.ctx
+        open_q = "\n".join(f"#{t.id}: {t.question}" for t in ctx.queue.list(["needs_input"], limit=10))
+        prompt = triage.build_prompt(
+            text, today=utcnow().astimezone(settings.tz).strftime("%A %Y-%m-%d"),
+            notes=ctx.memory.context_for(text, settings.memory.context_notes, settings.memory.context_max_chars),
+            open_questions=open_q, owner=settings.app.owner_name)
+        kinds = list(settings.router.kind_to_tier) or ["routine"]
+        system = triage.SYSTEM_PROMPT.format(owner=settings.app.owner_name, kinds=", ".join(kinds))
+        res = await ctx.llm.call(
+            tier=ctx.router.triage_tier, system=system, messages=[{"role": "user", "content": prompt}],
+            output_format=triage.output_format(kinds), agent=self.name, purpose="triage", essential=True)
+        return triage.parse(res.text, res.stop_reason)
+
+    async def _budget_alerts(self) -> None:
+        for threshold in self.budget.pending_alerts():
+            await self.ctx.notifier.send(
+                budget_alert(threshold, self.budget.spent(), self.budget.cap, self.budget.forecast()))
+
+    # ---- commands (return text to show) -----------------------------------
+    def help_text(self) -> str:
+        return HELP
+
+    def tasks_text(self) -> str:
+        tasks = self.ctx.queue.list(OPEN_STATUSES, limit=15)
+        recent = [t for t in self.ctx.queue.list(["done", "failed"], limit=5)]
+        lines = ["Open tasks:"] + ([task_line(t) for t in tasks] or ["(none)"])
+        if recent:
+            lines += ["", "Recent:"] + [task_line(t) for t in recent]
+        return "\n".join(lines)
+
+    def status_text(self, task_id: int) -> str:
+        task = self.ctx.queue.get(task_id)
+        text = task_detail(task, self.ctx.queue.events(task_id))
+        if task.result:
+            text += f"\n\nResult:\n{task.result}"
+        return text
+
+    def spend_text(self) -> str:
+        return spend_report(self.budget.breakdown(), self.budget.forecast())
+
+    def cancel(self, task_id: int) -> str:
+        self.ctx.queue.cancel(task_id)
+        return f"#{task_id} cancelled."
+
+    def retry(self, task_id: int) -> str:
+        self.ctx.queue.retry(task_id)
+        return f"#{task_id} re-queued."
+
+    def add_note(self, text: str) -> str:
+        words = text.split(maxsplit=1)
+        kind = "fact"
+        if len(words) == 2 and words[0].lower().rstrip(":") in NOTE_KINDS:
+            kind, text = words[0].lower().rstrip(":"), words[1]
+        if not text.strip():
+            return "Usage: /note [project|decision|preference|fact] <text>"
+        title = text.strip().split("\n", 1)[0][:60]
+        note = self.ctx.memory.add(kind, title, text)
+        return f"📝 Saved {kind} note #{note.id}."
+
+    def search_text(self, query: str) -> str:
+        notes = self.ctx.memory.search(query, limit=8)
+        if not notes:
+            return "No matching notes."
+        return "\n".join(f"#{n.id} [{n.kind}] {n.title}: {n.body[:150]}" for n in notes)
+
+    async def forget(self, note_id: int) -> str:
+        note = self.ctx.memory.get(note_id)
+        if note is None:
+            return f"Note #{note_id} not found."
+        await self.ctx.request_approval(
+            "memory.delete_note", {"note_id": note_id},
+            summary=f"Permanently delete note #{note_id} \"{note.title}\". This cannot be undone.",
+            requested_by=self.name)
+        return "Waiting for your approval."
+
+    async def delete_task(self, task_id: int) -> str:
+        task = self.ctx.queue.get(task_id)
+        await self.ctx.request_approval(
+            "task.delete", {"task_id": task_id},
+            summary=f"Permanently delete task #{task_id} \"{task.title}\" and its history. "
+                    "Cost records are kept.",
+            requested_by=self.name, task_id=task_id)
+        return "Waiting for your approval."
+
+    def approvals_text(self) -> str:
+        pending = self.ctx.approvals.pending()
+        if not pending:
+            return "No pending approvals."
+        return "\n".join(f"#{a.id} [{a.risk}] {a.summary}" for a in pending)
+
+    async def decide(self, approval_id: int, approve: bool) -> str:
+        try:
+            _, outcome = await self.ctx.approvals.decide(approval_id, approve)
+        except ApprovalError as exc:
+            return str(exc)
+        return f"Approval #{approval_id}: {outcome}"
+
+    def plugins_text(self) -> str:
+        rows = self.ctx.plugins.status()
+        if not rows:
+            return "No plug-ins installed."
+        def access(r) -> str:
+            return "read+write" if r.write_approved else "read" if r.read_approved else "off"
+        return "\n".join(f"{r.name} [{access(r)}] {r.description}" for r in rows)
+
+    def plugin_approve(self, name: str, level: str) -> str:
+        try:
+            return self.ctx.plugins.approve(name, level)
+        except PluginError as exc:
+            return str(exc)
+
+    def plugin_revoke(self, name: str) -> str:
+        return self.ctx.plugins.revoke(name)
+
+
+COMMAND_ERRORS = (TaskNotFound, InvalidTransition, ApprovalError, PluginError, ValueError)

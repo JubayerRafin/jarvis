@@ -1,0 +1,135 @@
+"""Telegram layer. Only the owner's chat ID is served; everyone else is ignored.
+Uses long polling, so the VPS needs no open inbound port."""
+
+from __future__ import annotations
+
+import logging
+from typing import Awaitable, Callable
+
+from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, CommandHandler,
+                          ContextTypes, MessageHandler, filters)
+
+from .boss import COMMAND_ERRORS, Boss
+from .notifier import Buttons, split_message
+
+log = logging.getLogger(__name__)
+
+COMMAND_MENU = [
+    BotCommand("tasks", "Open and recent tasks"),
+    BotCommand("status", "Task detail: /status <id>"),
+    BotCommand("spend", "Spend this month"),
+    BotCommand("approvals", "Pending approvals"),
+    BotCommand("note", "Save a note"),
+    BotCommand("search", "Search notes"),
+    BotCommand("help", "All commands"),
+]
+
+
+class TelegramNotifier:
+    def __init__(self, chat_id: int, max_chars: int = 3500) -> None:
+        self.chat_id = chat_id
+        self.max_chars = max_chars
+        self.bot = None
+
+    def bind(self, bot) -> None:
+        self.bot = bot
+
+    async def send(self, text: str, *, buttons: Buttons | None = None) -> int | None:
+        if self.bot is None:
+            raise RuntimeError("TelegramNotifier is not bound to a bot")
+        chunks = split_message(text, self.max_chars)
+        markup = (InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=data)
+                                         for label, data in buttons]]) if buttons else None)
+        message_id = None
+        for i, chunk in enumerate(chunks):
+            msg = await self.bot.send_message(
+                chat_id=self.chat_id, text=chunk,
+                reply_markup=markup if i == len(chunks) - 1 else None)
+            message_id = msg.message_id
+        return message_id
+
+
+def _int_arg(context: ContextTypes.DEFAULT_TYPE, index: int = 0) -> int:
+    try:
+        return int(context.args[index])
+    except (IndexError, ValueError, TypeError):
+        raise ValueError("Please give a number, e.g. /status 12") from None
+
+
+def build_application(token: str, allowed_chat_id: int, boss: Boss,
+                      notifier: TelegramNotifier) -> Application:
+    app = ApplicationBuilder().token(token).build()
+    only_owner = filters.Chat(chat_id=allowed_chat_id)
+
+    def command(fn: Callable[[ContextTypes.DEFAULT_TYPE], Awaitable[str] | str]):
+        async def handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+            try:
+                out = fn(context)
+                if hasattr(out, "__await__"):
+                    out = await out
+            except COMMAND_ERRORS as exc:
+                out = str(exc)
+            await notifier.send(out)
+        return handler
+
+    text_after = lambda c: " ".join(c.args or [])
+    routes: dict[str, Callable] = {
+        "start": lambda c: boss.help_text(),
+        "help": lambda c: boss.help_text(),
+        "tasks": lambda c: boss.tasks_text(),
+        "status": lambda c: boss.status_text(_int_arg(c)),
+        "spend": lambda c: boss.spend_text(),
+        "cancel": lambda c: boss.cancel(_int_arg(c)),
+        "retry": lambda c: boss.retry(_int_arg(c)),
+        "delete_task": lambda c: boss.delete_task(_int_arg(c)),
+        "note": lambda c: boss.add_note(text_after(c)),
+        "search": lambda c: boss.search_text(text_after(c)),
+        "forget": lambda c: boss.forget(_int_arg(c)),
+        "approvals": lambda c: boss.approvals_text(),
+        "approve": lambda c: boss.decide(_int_arg(c), True),
+        "reject": lambda c: boss.decide(_int_arg(c), False),
+        "plugins": lambda c: boss.plugins_text(),
+        "plugin_approve": lambda c: boss.plugin_approve(
+            (c.args or [""])[0], (c.args or ["", "read"])[1] if len(c.args or []) > 1 else "read"),
+        "plugin_revoke": lambda c: boss.plugin_revoke((c.args or [""])[0]),
+    }
+    for name, fn in routes.items():
+        app.add_handler(CommandHandler(name, command(fn), filters=only_owner))
+
+    async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        msg = update.effective_message
+        reply_to = msg.reply_to_message.message_id if msg.reply_to_message else None
+        await boss.handle_message(msg.text or "", reply_to_message_id=reply_to)
+
+    async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        query = update.callback_query
+        if update.effective_chat is None or update.effective_chat.id != allowed_chat_id:
+            await query.answer()
+            return
+        _, approval_id, choice = query.data.split(":")
+        await query.answer()
+        await query.edit_message_reply_markup(reply_markup=None)
+        await notifier.send(await boss.decide(int(approval_id), choice == "yes"))
+
+    async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+        log.error("telegram handler error", exc_info=context.error)
+
+    app.add_handler(MessageHandler(only_owner & filters.TEXT & ~filters.COMMAND, on_text))
+    app.add_handler(CallbackQueryHandler(on_button, pattern=r"^appr:\d+:(yes|no)$"))
+    app.add_error_handler(on_error)
+    return app
+
+
+def build_setup_application(token: str) -> Application:
+    """First-run mode: no chat ID configured yet. /start replies with the
+    sender's chat ID and nothing else works."""
+    app = ApplicationBuilder().token(token).build()
+
+    async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        await update.effective_message.reply_text(
+            f"Your chat ID is {update.effective_chat.id}. Put it in TELEGRAM_ALLOWED_CHAT_ID "
+            "and restart the service.")
+
+    app.add_handler(CommandHandler("start", start))
+    return app
