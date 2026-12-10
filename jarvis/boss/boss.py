@@ -12,7 +12,6 @@ from ..core.memory import NOTE_KINDS
 from ..core.queue import OPEN_STATUSES, InvalidTransition, TaskNotFound
 from ..core.router import estimate_tokens, short_model
 from ..plugins.registry import PluginError
-from ..timeutil import utcnow
 from ..workers.base import WorkerContext
 from . import triage
 from .reports import budget_alert, spend_report, task_detail, task_line, usd
@@ -35,9 +34,12 @@ Reply to a ❓ question message to answer it."""
 class Boss:
     name = "boss"
 
-    def __init__(self, ctx: WorkerContext, budget: BudgetGate) -> None:
+    def __init__(self, ctx: WorkerContext, budget: BudgetGate,
+                 agents: dict[str, str] | None = None) -> None:
         self.ctx = ctx
         self.budget = budget
+        # worker name -> description, shown to triage so it can route tasks
+        self.agents = agents or {"general": "Any task."}
 
     # ---- free-text messages ----------------------------------------------
     async def handle_message(self, text: str, reply_to_message_id: int | None = None) -> None:
@@ -89,11 +91,13 @@ class Boss:
         estimate = router.estimate_task_cost(
             tier, estimate_tokens(result.description) + 1500)
         model = short_model(router.spec(tier).model) + (" (your choice)" if forced_tier else "")
+        owner = result.agent if result.agent in self.agents else "general"
         if result.action == "clarify":
             task = self.ctx.queue.create(
                 result.title, result.description or body, tier=tier, kind=result.kind,
                 priority=result.priority_number, deadline=result.deadline_iso,
-                estimated_cost_usd=estimate, status="needs_input", question=result.reply)
+                estimated_cost_usd=estimate, status="needs_input", question=result.reply,
+                owner_agent=owner)
             msg_id = await send(f"❓ #{task.id} {result.reply}\n(Reply to this message to answer.)")
             if msg_id is not None:
                 self.ctx.queue.set_question_message(task.id, msg_id)
@@ -101,23 +105,28 @@ class Boss:
 
         task = self.ctx.queue.create(
             result.title, result.description or body, tier=tier, kind=result.kind,
-            priority=result.priority_number, deadline=result.deadline_iso, estimated_cost_usd=estimate)
+            priority=result.priority_number, deadline=result.deadline_iso, estimated_cost_usd=estimate,
+            owner_agent=owner)
         log.info("task created", extra={"task_id": task.id, "agent": self.name, "tier": tier,
                                         "forced": bool(forced_tier)})
-        await send(f"📋 #{task.id} queued: {task.title}\n{model} · est {usd(estimate)}")
+        worker = "" if owner == "general" else f" for {owner}"
+        await send(f"📋 #{task.id} queued{worker}: {task.title}\n{model} · est {usd(estimate)}")
 
     async def _triage(self, text: str) -> triage.TriageResult:
         settings, ctx = self.ctx.settings, self.ctx
         open_q = "\n".join(f"#{t.id}: {t.question}" for t in ctx.queue.list(["needs_input"], limit=10))
         prompt = triage.build_prompt(
-            text, today=utcnow().astimezone(settings.tz).strftime("%A %Y-%m-%d"),
+            text, today=ctx.now().astimezone(settings.tz).strftime("%A %Y-%m-%d %H:%M"),
             notes=ctx.memory.context_for(text, settings.memory.context_notes, settings.memory.context_max_chars),
             open_questions=open_q, owner=settings.app.owner_name)
         kinds = list(settings.router.kind_to_tier) or ["routine"]
-        system = triage.SYSTEM_PROMPT.format(owner=settings.app.owner_name, kinds=", ".join(kinds))
+        agents = "\n".join(f"- {name}: {desc}" for name, desc in self.agents.items())
+        system = triage.SYSTEM_PROMPT.format(owner=settings.app.owner_name, kinds=", ".join(kinds),
+                                             agents=agents, tz=settings.app.timezone)
         res = await ctx.llm.call(
             tier=ctx.router.triage_tier, system=system, messages=[{"role": "user", "content": prompt}],
-            output_format=triage.output_format(kinds), agent=self.name, purpose="triage", essential=True)
+            output_format=triage.output_format(kinds, list(self.agents)), agent=self.name,
+            purpose="triage", essential=True)
         return triage.parse(res.text, res.stop_reason)
 
     async def _budget_alerts(self) -> None:

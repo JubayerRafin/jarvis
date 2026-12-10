@@ -19,9 +19,14 @@ Choose exactly one action:
 - "clarify": a task where a key detail is missing and a reasonable assumption would likely be wrong. Ask ONE short question in "reply", and still fill title, description and kind with what you know. Prefer a sensible assumption over a question when the risk is low.
 - "answer_question": the message answers one of the open questions listed in the prompt. Set "answers_task_id" to that task's number.
 
+For "task" and "clarify", also choose the "agent" who does the work:
+{agents}
+Schedule work (adding events, deadlines, reminders, checking the calendar) is kind "routine".
+
 Kinds, cheapest first: {kinds}. Pick the cheapest kind that will do the job well. Use coding, research, paper or hard only when the work truly needs deep reasoning.
 Never claim that anything was sent, published, deleted or bought. Actions outside the system need {owner}'s approval.
-For unused fields use an empty string, and 0 for answers_task_id. Deadlines use YYYY-MM-DD."""
+For unused fields use an empty string, and 0 for answers_task_id. Deadlines use YYYY-MM-DD.
+Times are {tz} local time."""
 
 
 class TriageResult(BaseModel):
@@ -33,6 +38,7 @@ class TriageResult(BaseModel):
     priority: Literal["high", "normal", "low"]
     deadline: str
     answers_task_id: int
+    agent: str = "general"
 
     @property
     def priority_number(self) -> int:
@@ -50,7 +56,7 @@ class TriageError(Exception):
     pass
 
 
-def output_format(kinds: list[str]) -> dict:
+def output_format(kinds: list[str], agents: list[str]) -> dict:
     string = {"type": "string"}
     return {"type": "json_schema", "schema": {
         "type": "object",
@@ -63,15 +69,16 @@ def output_format(kinds: list[str]) -> dict:
             "priority": {"type": "string", "enum": ["high", "normal", "low"]},
             "deadline": string,
             "answers_task_id": {"type": "integer"},
+            "agent": {"type": "string", "enum": agents},
         },
         "required": ["action", "reply", "title", "description", "kind", "priority", "deadline",
-                     "answers_task_id"],
+                     "answers_task_id", "agent"],
         "additionalProperties": False,
     }}
 
 
 def build_prompt(message: str, *, today: str, notes: str, open_questions: str, owner: str) -> str:
-    return (f"Today: {today}\n\nRelevant notes:\n{notes or '(none)'}\n\n"
+    return (f"Now: {today}\n\nRelevant notes:\n{notes or '(none)'}\n\n"
             f"Open questions waiting for {owner}:\n{open_questions or '(none)'}\n\n"
             f"Message from {owner}:\n{message}")
 

@@ -20,12 +20,16 @@ from .core.llm import AnthropicBackend, LLMBackend, LLMClient
 from .core.memory import Memory
 from .core.queue import TaskQueue
 from .core.router import ModelRouter
+from .core.scheduler import Job, Scheduler
 from .plugins import clock
 from .plugins.registry import PluginRegistry
-from .timeutil import utcnow
+from .schedule.calendar import LocalCalendar
+from .schedule.service import ScheduleService
+from .timeutil import parse_iso, utcnow
 from .workers.base import WorkerContext
 from .workers.general import GeneralWorker
 from .workers.pool import WorkerPool
+from .workers.schedule import ScheduleWorker
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +48,9 @@ class Services:
     ctx: WorkerContext
     pool: WorkerPool
     boss: Boss
+    calendar: LocalCalendar
+    scheduler: Scheduler
+    schedule: ScheduleService
 
 
 def register_core_actions(approvals: ApprovalGate, queue: TaskQueue, memory: Memory) -> None:
@@ -75,6 +82,22 @@ def register_core_actions(approvals: ApprovalGate, queue: TaskQueue, memory: Mem
                                   on_reject=skip_expensive))
 
 
+def register_schedule_actions(approvals: ApprovalGate, schedule: ScheduleService) -> None:
+    def move_event(p: dict) -> str:
+        end = parse_iso(p["end"]) if p.get("end") else None
+        event = schedule.move_event(int(p["event_id"]), parse_iso(p["start"]), end)
+        return f"Moved: {schedule.fmt_event(event)}"
+
+    def cancel_event(p: dict) -> str:
+        event = schedule.cancel_event(int(p["event_id"]))
+        return f"Cancelled: {schedule.fmt_event(event)}"
+
+    approvals.register(ActionSpec("calendar.move_event", Risk.SENSITIVE,
+                                  "Move a calendar event to a new time.", move_event))
+    approvals.register(ActionSpec("calendar.cancel_event", Risk.SENSITIVE,
+                                  "Cancel a calendar event.", cancel_event))
+
+
 def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
                    now: Callable[[], datetime] = utcnow, db: Database | None = None) -> Services:
     db = db or Database(settings.db_path)
@@ -88,11 +111,22 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     plugins.register(clock.build(settings.tz))
     register_core_actions(approvals, queue, memory)
     llm = LLMClient(backend, router, budget)
+    calendar = LocalCalendar(db, settings.tz, now)
+    scheduler = Scheduler(db, settings.tz, now, settings.schedule.catchup_hours)
+    schedule = ScheduleService(settings, calendar, scheduler, queue, now)
+    register_schedule_actions(approvals, schedule)
+
+    async def send_reminder(job: Job, late) -> None:
+        await notifier.send(schedule.reminder_text(job, late))
+    scheduler.register("reminder", send_reminder)
+
     ctx = WorkerContext(settings=settings, queue=queue, router=router, llm=llm, memory=memory,
-                        approvals=approvals, plugins=plugins, notifier=notifier)
-    pool = WorkerPool(ctx, budget, {"general": GeneralWorker()})
-    boss = Boss(ctx, budget)
-    return Services(settings, db, queue, router, budget, approvals, memory, plugins, llm, ctx, pool, boss)
+                        approvals=approvals, plugins=plugins, notifier=notifier, now=now)
+    workers = {"general": GeneralWorker(), "schedule": ScheduleWorker(schedule)}
+    pool = WorkerPool(ctx, budget, workers)
+    boss = Boss(ctx, budget, {name: w.description for name, w in workers.items()})
+    return Services(settings, db, queue, router, budget, approvals, memory, plugins, llm, ctx, pool, boss,
+                    calendar, scheduler, schedule)
 
 
 def _install_signal_handlers(stop: asyncio.Event) -> None:
@@ -140,12 +174,15 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
             log.warning("could not set the command menu", exc_info=True)
         log.info("JARVIS online")
         pool_task = asyncio.create_task(services.pool.run_forever(stop))
+        sched_task = asyncio.create_task(
+            services.scheduler.run_forever(stop, settings.schedule.check_seconds))
         await stop.wait()
         log.info("shutting down")
         try:
-            await asyncio.wait_for(pool_task, timeout=60)
+            await asyncio.wait_for(asyncio.gather(pool_task, sched_task), timeout=60)
         except asyncio.TimeoutError:
             pool_task.cancel()
+            sched_task.cancel()
         await app.updater.stop()
         await app.stop()
     services.db.close()

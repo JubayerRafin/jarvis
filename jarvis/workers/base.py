@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Callable
 
 from ..boss.notifier import Notifier
 from ..boss.reports import approval_buttons, approval_text
@@ -15,6 +16,7 @@ from ..core.memory import Memory
 from ..core.queue import Task, TaskQueue
 from ..core.router import ModelRouter, estimate_tokens
 from ..plugins.registry import PluginRegistry
+from ..timeutil import utcnow
 
 
 @dataclass
@@ -33,6 +35,7 @@ class WorkerContext:
     approvals: ApprovalGate
     plugins: PluginRegistry
     notifier: Notifier
+    now: Callable[[], datetime] = field(default=utcnow)
 
     async def request_approval(self, action: str, payload: dict[str, Any], *, summary: str,
                                requested_by: str, task_id: int | None = None) -> SubmitResult:

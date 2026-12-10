@@ -134,6 +134,16 @@ class TaskQueue:
             rows = self.db.query("SELECT * FROM tasks ORDER BY id DESC LIMIT ?", (limit,))
         return [Task.from_row(r) for r in rows]
 
+    def with_deadlines(self, until_date: str) -> list[Task]:
+        """Open tasks with a deadline on or before `until_date` (YYYY-MM-DD)."""
+        marks = ",".join("?" * len(OPEN_STATUSES))
+        rows = self.db.query(
+            f"SELECT * FROM tasks WHERE deadline IS NOT NULL AND deadline <= ? AND status IN ({marks})"
+            " ORDER BY deadline, priority, id",
+            (until_date, *OPEN_STATUSES),
+        )
+        return [Task.from_row(r) for r in rows]
+
     def find_by_question_message(self, message_id: int) -> Task | None:
         row = self.db.query_one(
             "SELECT * FROM tasks WHERE question_message_id = ? AND status = 'needs_input'",

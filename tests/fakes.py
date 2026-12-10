@@ -28,10 +28,10 @@ def tool_response(name: str, tool_input: dict, tool_id: str = "toolu_1",
 
 def triage_json(action="task", reply="On it.", title="Summarise notes",
                 description="Summarise my notes on TransformX.", kind="routine",
-                priority="normal", deadline="", answers_task_id=0) -> str:
+                priority="normal", deadline="", answers_task_id=0, agent="general") -> str:
     return json.dumps(dict(action=action, reply=reply, title=title, description=description,
                            kind=kind, priority=priority, deadline=deadline,
-                           answers_task_id=answers_task_id))
+                           answers_task_id=answers_task_id, agent=agent))
 
 
 def is_triage(kwargs: dict) -> bool:
