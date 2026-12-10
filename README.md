@@ -48,21 +48,22 @@ cp .env.example .env                                 # then fill it in (never co
 
 ---
 
-## 2. Deploy to a VPS (Hetzner CX22, Ubuntu 24.04)
+## 2. Deploy to a VPS (Hostinger KVM 1, Ubuntu 24.04)
 
-The bot uses outbound long polling, so the server needs **no open ports**
+The setup works on any Ubuntu 24.04 VPS. The bot uses outbound long polling, so the server needs **no open ports**
 besides SSH. It keeps running when your laptop is off.
 
-1. **Create the server.** Hetzner Cloud: CX22, image Ubuntu 24.04, add your SSH
-   key. Optional but recommended: a Hetzner firewall allowing only port 22.
-2. **Get the code onto it.** Push this repo to a *private* GitHub repo, then on
-   the server:
+1. **Create the server.** In Hostinger hPanel, set up the KVM 1 VPS with the
+   plain **Ubuntu 24.04** operating system (no control panel). Add your SSH
+   key, and note the server IP shown in hPanel. Optional but recommended: in
+   hPanel's VPS firewall settings, allow only SSH (port 22) inbound. KVM 1 is
+   plenty: JARVIS calls the model API and runs no local models, so it needs
+   well under 1 GB of RAM and a few GB of disk.
+2. **Get the code onto it.**
    ```bash
    ssh root@YOUR_SERVER_IP
-   git clone https://github.com/YOUR_GITHUB_USERNAME/jarvis.git /opt/jarvis
+   git clone https://github.com/JubayerRafin/jarvis.git /opt/jarvis
    ```
-   (For a private repo use a read-only deploy key or a fine-grained token with
-   read access. Alternatively copy the folder with `scp -r`.)
 3. **Install.**
    ```bash
    sudo bash /opt/jarvis/deploy/setup-ubuntu.sh

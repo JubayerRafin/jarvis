@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup of JARVIS on a fresh Ubuntu 24.04 server (e.g. Hetzner CX22).
+# One-time setup of JARVIS on a fresh Ubuntu 24.04 server (e.g. Hostinger KVM 1).
 # Run as root from the cloned repo:   sudo bash /opt/jarvis/deploy/setup-ubuntu.sh
 set -euo pipefail
 
