@@ -38,7 +38,7 @@ until approved. Each plug-in is added only after approval, read-only first.
 - [x] Research scout: daily new papers on any watch topics (TransformX is one), ranked by the cheap model
 - [ ] Files and notes
 - [ ] Portfolio updater
-- [ ] Job/internship tracker
+- [x] Job/internship tracker: pipeline, fit checks against a career profile, deadline reminders, follow-up nudges, twice-weekly job watch
 - [ ] Application helper (CV and tailored cover letters)
 - [ ] Code reviewer
 - [ ] Docs writer

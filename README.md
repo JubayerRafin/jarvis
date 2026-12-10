@@ -282,6 +282,43 @@ Cost: paper search is free, and ranking is about $0.002 per topic on days with
 new papers. Set `[scout] use_model = false` to get a plain list by date for
 free.
 
+### Job and internship tracker (plug-in)
+
+Tracks your applications, checks fit, and reminds you before deadlines. It
+**never applies, sends or submits anything** for you.
+
+1. `/plugin_approve jobs read`, then save your career profile once:
+   `/career_profile` followed by your skills, study, experience, goals,
+   location and visa constraints (several lines are fine). Fit checks use
+   only this profile.
+2. Paste a posting and say "track this", or send `/job_add <text or link>`.
+   The jobs worker extracts company, role, location and deadline, rates the
+   fit from 1 to 5 with the strongest match and the biggest gap, and saves it.
+   Links are opened only if web search is approved; otherwise it asks you to
+   paste the text.
+3. **Deadlines:** for jobs you are interested in or applying to, the deadline
+   goes into your calendar (so the morning briefing shows it) with reminders
+   3 days and 1 day before at 09:00 (`[jobs] remind_days`). Moving a job to
+   applied or later stops its reminders.
+4. **Pipeline:** suggested → interested → applying → applied → interview →
+   offer, or rejected, withdrawn or archived. Tell it in plain words ("I
+   applied to Naver") or use `/job_status <id> <status> [note]`. `/jobs`
+   nudges you to follow up on applications with no update for 14 days.
+5. **Job watch (optional):** `/job_watch_add summer 2027 ML internship Seoul`.
+   On Mondays and Thursdays at 09:30 (`[jobs] watch_days`, `watch_time`) it
+   searches the web for each saved search, keeps real postings with a fit of
+   3 or more (`min_fit`), and saves new ones as "suggested" for you to review.
+   You get a message only when something new turns up. It needs
+   `/plugin_approve web read`.
+
+| Command | What it does |
+|---|---|
+| `/job_add <text or link>` | Track a posting |
+| `/jobs`, `/job <id>` | Pipeline with deadlines and follow-ups; one job in detail |
+| `/job_status <id> <status> [note]` | Move a job along the pipeline |
+| `/career_profile [text]` | Show or save your career profile |
+| `/job_watch_add <search>`, `/job_watch`, `/job_watch_remove <id>`, `/job_watch_now` | Saved searches for the job watch |
+
 ### Developer team
 
 A small professional team builds one project at a time, milestone by
@@ -397,6 +434,8 @@ Typical prices (see `config.toml` for the exact rates):
 | Research report: Sonnet lead, 3 Haiku readers, about 9 web searches | standard + cheap | about $0.15-0.25 |
 | Fiverr draft (offer, reply, gig or profile text) | standard (Sonnet) | about $0.03-0.06 |
 | Research scout, per topic on a day with new papers | cheap (Haiku) | about $0.002 |
+| Tracking a pasted job posting | cheap (Haiku) | about $0.002 |
+| Job watch, per saved search per run (3 web searches) | cheap (Haiku) | about $0.04 |
 | Dev team: project plan | strong (Opus) | about $0.60 |
 | Dev team: one milestone with review | Opus + Sonnet | about $0.75 |
 | Dev team: small project of 4-6 milestones | mixed | about $4-6 (worst case about $15) |
@@ -551,6 +590,7 @@ jarvis/
   research/            web and paper search plug-ins, reader agents, research scout, /papers
   fiverr/              draft store, seller profile, Fiverr rule checks, commands
   devteam/             projects, milestones, approvals and commands for the dev team
+  jobs/                job tracker: pipeline, deadline reminders, job watch, commands
   health/              heartbeat and watchdog, health check, backups, weekly digest
   attribution.py       AI-attribution rules (hooks and GitHub client)
   workers/             worker interface, tool-loop base, general and schedule workers, pool
