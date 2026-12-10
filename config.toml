@@ -208,5 +208,15 @@ ping_url = ""                 # optional dead-man's-switch URL (alerts you if th
 weekday = "Mon"
 time = "09:00"
 
+# ---- Phase 4 plug-ins ----
+# Research scout: daily check for new papers on your watch topics.
+# Off until /plugin_approve scout read (and papers read).
+[scout]
+time = "07:30"                # daily, local time; quiet when nothing is new
+lookback_days = 7             # only papers this recent count as new
+max_per_topic = 5             # papers reported per topic per day
+max_topics = 10
+use_model = true              # one cheap call per topic with new papers (~$0.002) to rank and explain
+
 [telegram]
 max_message_chars = 3500

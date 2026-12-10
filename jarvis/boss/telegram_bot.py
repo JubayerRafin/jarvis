@@ -156,6 +156,14 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
             "milestone_redo": lambda c: team.redo(_rest(c)),
             "milestone_skip": lambda c: team.skip(),
         })
+    if boss.scout is not None:
+        sc = boss.scout
+        routes.update({
+            "scout_add": lambda c: sc.add(_rest(c) or " ".join(c.args or [])),
+            "scout": lambda c: sc.list(),
+            "scout_remove": lambda c: sc.remove(_int_arg(c)),
+            "scout_now": lambda c: sc.now(),
+        })
     if boss.health is not None:
         hc = boss.health
         routes.update({

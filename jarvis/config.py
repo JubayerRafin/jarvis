@@ -182,6 +182,19 @@ class DigestConfig(BaseModel):
         return self
 
 
+class ScoutConfig(BaseModel):
+    time: str = "07:30"
+    lookback_days: int = Field(default=7, ge=1, le=60)
+    max_per_topic: int = Field(default=5, ge=1, le=20)
+    max_topics: int = Field(default=10, ge=1, le=50)
+    use_model: bool = True
+
+    @model_validator(mode="after")
+    def _check(self) -> "ScoutConfig":
+        _check_hhmm(self.time, "scout.time")
+        return self
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -205,6 +218,7 @@ class Settings(BaseModel):
     backup: BackupConfig = Field(default_factory=BackupConfig)
     health: HealthConfig = Field(default_factory=HealthConfig)
     digest: DigestConfig = Field(default_factory=DigestConfig)
+    scout: ScoutConfig = Field(default_factory=ScoutConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 

@@ -35,6 +35,8 @@ from .plugins import clock
 from .research import papers as papers_plugin
 from .research import web as web_plugin
 from .research.commands import ResearchCommands
+from .research.scout import Scout, ScoutCommands, ScoutStore
+from .research.scout import manifest as scout_manifest
 from .plugins.registry import PluginRegistry
 from .schedule.briefing import Briefing
 from .schedule.calendar import LocalCalendar
@@ -77,10 +79,12 @@ class Services:
     devteam: DevTeam
     backups: BackupManager | None = None
     digest: Digest | None = None
+    scout: Scout | None = None
 
     def ensure_health_jobs(self) -> None:
         """Nightly backup and the daily digest check (it sends only on the configured weekday)."""
-        for kind, hhmm in (("backup", self.settings.backup.time), ("digest", self.settings.digest.time)):
+        for kind, hhmm in (("backup", self.settings.backup.time), ("digest", self.settings.digest.time),
+                           ("scout", self.settings.scout.time)):
             hour, _, minute = hhmm.partition(":")
             self.scheduler.ensure_daily(kind, int(hour), int(minute))
 
@@ -153,6 +157,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     plugins.register(web_plugin.build(settings.research))
     paper_search = papers_plugin.PaperSearch(transport=papers_transport)
     plugins.register(papers_plugin.build(paper_search))
+    plugins.register(scout_manifest())
     register_core_actions(approvals, queue, memory)
     llm = LLMClient(backend, router, budget)
     calendar = LocalCalendar(db, settings.tz, now)
@@ -205,8 +210,17 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
         if local.strftime("%a") == settings.digest.weekday[:3].title():
             await notifier.send(services.digest.text())
 
+    services.scout = Scout(ctx, ScoutStore(db, now), paper_search, plugins)
+    boss.scout = ScoutCommands(services.scout)
+
+    async def daily_scout(job: Job, late) -> None:
+        message = await services.scout.run()
+        if message:
+            await notifier.send(message)
+
     scheduler.register("backup", nightly_backup)
     scheduler.register("digest", weekly_digest)
+    scheduler.register("scout", daily_scout)
     return services
 
 
