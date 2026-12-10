@@ -25,7 +25,7 @@ routine = "cheap"
 standard = "standard"
 writing = "standard"
 coding = "strong"
-research = "strong"
+research = "standard"   # research lead on Sonnet; say "use opus" for deep work
 paper = "strong"
 hard = "strong"
 
@@ -123,6 +123,21 @@ cache_read = 0.50
 # [agents.student_projects]
 # monthly_cap_usd = 30.0
 # roles = { planner = "standard", builder = "strong", reviewer = "standard" }
+
+# Research team: a lead splits a question across parallel reader agents.
+[agents.research]
+roles = { reader = "cheap" }   # readers search and summarise on Haiku
+
+[research]
+max_readers = 3               # parallel readers per question
+reader_turns = 4              # tool rounds per reader
+searches_per_call = 5         # web searches allowed per model call
+web_search_tool = "web_search_20260318"
+web_fetch_tool = "web_fetch_20260318"
+
+# Per-use prices for paid server tools (USD). Web fetch has no per-use fee.
+[tool_prices]
+web_search_per_1000 = 10.0
 
 [workers]
 concurrency = 1             # tasks run one at a time

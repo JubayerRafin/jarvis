@@ -120,6 +120,9 @@ class ModelRouter:
                 costs.append(max(self.cost(m, usage) for m in self.settings.prices))
         return max(costs)
 
+    def search_cost(self, searches: int) -> float:
+        return round(searches * self.settings.tool_prices.web_search_per_1000 / 1000, 6)
+
     def worst_case_cost(self, tier: str, input_tokens: int, max_tokens: int | None = None) -> float:
         spec = self.spec(tier)
         usage = TokenUsage(input_tokens=input_tokens, output_tokens=max_tokens or spec.max_tokens)

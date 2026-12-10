@@ -114,6 +114,18 @@ class GitHubConfig(BaseModel):
     max_file_bytes: int = Field(default=200_000, ge=1)
 
 
+class ResearchConfig(BaseModel):
+    max_readers: int = Field(default=3, ge=1, le=6)
+    reader_turns: int = Field(default=4, ge=1)
+    searches_per_call: int = Field(default=5, ge=1)
+    web_search_tool: str = "web_search_20260318"
+    web_fetch_tool: str = "web_fetch_20260318"
+
+
+class ToolPrices(BaseModel):
+    web_search_per_1000: float = Field(default=10.0, ge=0)
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -130,6 +142,8 @@ class Settings(BaseModel):
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
     github: GitHubConfig = Field(default_factory=GitHubConfig)
+    research: ResearchConfig = Field(default_factory=ResearchConfig)
+    tool_prices: ToolPrices = Field(default_factory=ToolPrices)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 

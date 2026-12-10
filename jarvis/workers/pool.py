@@ -58,7 +58,7 @@ class WorkerPool:
         extra = {"task_id": task.id, "agent": worker.name}
         try:
             input_tokens = worker.estimate_input_tokens(task)
-            typical = router.estimate_task_cost(task.tier, input_tokens)
+            typical = router.estimate_task_cost(task.tier, input_tokens) + worker.extra_cost_estimate(task, ctx)
             worst = router.worst_case_cost(task.tier, input_tokens)
             decision = self.budget.check(worst, typical, essential=task.essential, agent=worker.name)
             if not decision.allowed:

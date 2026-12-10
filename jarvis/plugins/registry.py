@@ -18,10 +18,11 @@ class ToolSpec:
     name: str
     description: str
     input_schema: dict
-    handler: ToolHandler
+    handler: ToolHandler | None
     write: bool = False   # write tools need write approval and a per-call approval
     validate: Callable[[dict[str, Any]], None] | None = None   # raise to refuse before asking
     summarize: Callable[[dict[str, Any]], str] | None = None   # text shown in the approval request
+    server_tool: dict | None = None   # an API-side tool (e.g. web search); sent as-is, no handler
 
 
 @dataclass(frozen=True)

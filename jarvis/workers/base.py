@@ -56,6 +56,10 @@ class Worker(ABC):
     def estimate_input_tokens(self, task: Task) -> int:
         return estimate_tokens(task.description) + self.prompt_overhead_tokens
 
+    def extra_cost_estimate(self, task: Task, ctx: "WorkerContext") -> float:
+        """Typical cost beyond the task's own model calls (sub-agents, paid tools)."""
+        return 0.0
+
     @abstractmethod
     async def run(self, task: Task, ctx: WorkerContext) -> WorkerOutcome:
         ...

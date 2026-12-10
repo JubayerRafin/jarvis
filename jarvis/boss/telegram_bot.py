@@ -127,6 +127,8 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
             "gh_ci": lambda c: gh.ci(_str_arg(c, 0), _str_arg(c, 1)),
             "gh_audit": lambda c: gh.audit(_str_arg(c, 0)),
         })
+    if boss.research is not None:
+        routes["papers"] = lambda c: boss.research.papers(" ".join(c.args or []))
     for name, fn in routes.items():
         app.add_handler(CommandHandler(name, command(fn), filters=only_owner))
 

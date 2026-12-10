@@ -30,6 +30,7 @@ Schedule: /today · /agenda [days] · /event <when> [category] <title> · /deadl
   /remind <when> <text> · /reminders · /unremind <id> · /briefing [HH:MM|off|now]
   /move_event <id> <when> · /cancel_event <id>   (when = YYYY-MM-DD HH:MM, YYYY-MM-DD or HH:MM)
 GitHub: /gh_repos · /gh_issues <repo> · /gh_take <repo> <issue> · /gh_ci <repo> [branch] · /gh_audit <repo>
+Research: ask in plain words, e.g. "research X" or "is my idea Y new?" · /papers <keywords>
 Memory: /note [kind] <text> · /search <words> · /forget <note id>
 Approvals: /approvals · /approve <id> · /reject <id>
 Spend: /spend
@@ -48,6 +49,7 @@ class Boss:
         self.agents = agents or {"general": "Any task."}
         self.schedule = None  # ScheduleCommands, attached by the app
         self.github = None    # GitHubCommands, attached by the app
+        self.research = None  # ResearchCommands, attached by the app
 
     # ---- free-text messages ----------------------------------------------
     async def handle_message(self, text: str, reply_to_message_id: int | None = None) -> None:

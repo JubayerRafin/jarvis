@@ -82,6 +82,9 @@ class ToolWorker(Worker):
         for plugin, spec in ctx.plugins.available_tools(self.name):
             if spec.name in extras:
                 continue
+            if spec.server_tool is not None:
+                tools.append(dict(spec.server_tool))
+                continue
             tools.append({"name": spec.name, "description": spec.description, "input_schema": spec.input_schema})
             plugin_tools[spec.name] = (plugin, spec)
         return tools, extras, plugin_tools
@@ -149,11 +152,13 @@ class ToolWorker(Worker):
             prompt += f"\n\nPossibly relevant notes:\n{notes}"
         tools, extras, plugin_tools = self._tools(ctx)
         messages: list[dict] = [{"role": "user", "content": prompt}]
+        container = None
 
         for _ in range(settings.workers.max_tool_turns):
             res = await ctx.llm.call(tier=task.tier, system=system, messages=messages, tools=tools,
                                      agent=self.name, purpose="task", task_id=task.id,
-                                     essential=task.essential, cache=True)
+                                     essential=task.essential, cache=True, container=container)
+            container = res.container_id or container
             response = res.response
             if res.stop_reason == "refusal":
                 return WorkerOutcome("failed", "The model declined this task. Try rephrasing it.")

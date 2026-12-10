@@ -24,6 +24,9 @@ from .core.scheduler import Job, Scheduler
 from .github import plugin as github_plugin
 from .github.commands import GitHubCommands
 from .plugins import clock
+from .research import papers as papers_plugin
+from .research import web as web_plugin
+from .research.commands import ResearchCommands
 from .plugins.registry import PluginRegistry
 from .schedule.briefing import Briefing
 from .schedule.calendar import LocalCalendar
@@ -33,6 +36,7 @@ from .timeutil import parse_iso, utcnow
 from .workers.base import WorkerContext
 from .workers.general import GeneralWorker
 from .workers.github import GitHubWorker
+from .workers.research import ResearchWorker
 from .workers.pool import WorkerPool
 from .workers.schedule import ScheduleWorker
 
@@ -58,6 +62,7 @@ class Services:
     schedule: ScheduleService
     briefing: Briefing
     github: github_plugin.GitHubService
+    papers: papers_plugin.PaperSearch
 
     def ensure_briefing(self) -> Job:
         """Create the daily briefing job the first time; keeps your /briefing setting after that."""
@@ -112,7 +117,8 @@ def register_schedule_actions(approvals: ApprovalGate, schedule: ScheduleService
 
 def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
                    now: Callable[[], datetime] = utcnow, db: Database | None = None,
-                   github_token: str | None = None, github_transport=None) -> Services:
+                   github_token: str | None = None, github_transport=None,
+                   papers_transport=None) -> Services:
     db = db or Database(settings.db_path)
     db.migrate()
     queue = TaskQueue(db, now)
@@ -124,6 +130,9 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     plugins.register(clock.build(settings.tz))
     github = github_plugin.GitHubService(settings.github, github_token, github_transport)
     plugins.register(github_plugin.build(github))
+    plugins.register(web_plugin.build(settings.research))
+    paper_search = papers_plugin.PaperSearch(transport=papers_transport)
+    plugins.register(papers_plugin.build(paper_search))
     register_core_actions(approvals, queue, memory)
     llm = LLMClient(backend, router, budget)
     calendar = LocalCalendar(db, settings.tz, now)
@@ -137,19 +146,21 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
 
     ctx = WorkerContext(settings=settings, queue=queue, router=router, llm=llm, memory=memory,
                         approvals=approvals, plugins=plugins, notifier=notifier, now=now)
-    workers = {"general": GeneralWorker(), "schedule": ScheduleWorker(schedule), "github": GitHubWorker()}
+    workers = {"general": GeneralWorker(), "schedule": ScheduleWorker(schedule), "github": GitHubWorker(),
+               "research": ResearchWorker()}
     pool = WorkerPool(ctx, budget, workers)
     boss = Boss(ctx, budget, {name: w.description for name, w in workers.items()})
     briefing = Briefing(ctx, budget, schedule)
     boss.schedule = ScheduleCommands(ctx, schedule, briefing)
     boss.github = GitHubCommands(github, plugins, queue, router)
+    boss.research = ResearchCommands(paper_search, plugins)
 
     async def send_briefing(job: Job, late) -> None:
         await notifier.send(await briefing.compose(settings.schedule.briefing_uses_model))
     scheduler.register("briefing", send_briefing)
 
     return Services(settings, db, queue, router, budget, approvals, memory, plugins, llm, ctx, pool, boss,
-                    calendar, scheduler, schedule, briefing, github)
+                    calendar, scheduler, schedule, briefing, github, paper_search)
 
 
 def _install_signal_handlers(stop: asyncio.Event) -> None:
@@ -212,4 +223,5 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
         await app.updater.stop()
         await app.stop()
     await services.github.aclose()
+    await services.papers.aclose()
     services.db.close()
