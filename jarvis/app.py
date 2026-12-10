@@ -23,7 +23,9 @@ from .core.router import ModelRouter
 from .core.scheduler import Job, Scheduler
 from .plugins import clock
 from .plugins.registry import PluginRegistry
+from .schedule.briefing import Briefing
 from .schedule.calendar import LocalCalendar
+from .schedule.commands import ScheduleCommands
 from .schedule.service import ScheduleService
 from .timeutil import parse_iso, utcnow
 from .workers.base import WorkerContext
@@ -51,6 +53,12 @@ class Services:
     calendar: LocalCalendar
     scheduler: Scheduler
     schedule: ScheduleService
+    briefing: Briefing
+
+    def ensure_briefing(self) -> Job:
+        """Create the daily briefing job the first time; keeps your /briefing setting after that."""
+        hour, _, minute = self.settings.schedule.briefing_time.partition(":")
+        return self.scheduler.ensure_daily("briefing", int(hour), int(minute))
 
 
 def register_core_actions(approvals: ApprovalGate, queue: TaskQueue, memory: Memory) -> None:
@@ -125,8 +133,15 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     workers = {"general": GeneralWorker(), "schedule": ScheduleWorker(schedule)}
     pool = WorkerPool(ctx, budget, workers)
     boss = Boss(ctx, budget, {name: w.description for name, w in workers.items()})
+    briefing = Briefing(ctx, budget, schedule)
+    boss.schedule = ScheduleCommands(ctx, schedule, briefing)
+
+    async def send_briefing(job: Job, late) -> None:
+        await notifier.send(await briefing.compose(settings.schedule.briefing_uses_model))
+    scheduler.register("briefing", send_briefing)
+
     return Services(settings, db, queue, router, budget, approvals, memory, plugins, llm, ctx, pool, boss,
-                    calendar, scheduler, schedule)
+                    calendar, scheduler, schedule, briefing)
 
 
 def _install_signal_handlers(stop: asyncio.Event) -> None:
@@ -172,7 +187,8 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
             await app.bot.set_my_commands(COMMAND_MENU)
         except Exception:
             log.warning("could not set the command menu", exc_info=True)
-        log.info("JARVIS online")
+        briefing_job = services.ensure_briefing()
+        log.info("JARVIS online", extra={"next_briefing": briefing_job.run_at})
         pool_task = asyncio.create_task(services.pool.run_forever(stop))
         sched_task = asyncio.create_task(
             services.scheduler.run_forever(stop, settings.schedule.check_seconds))

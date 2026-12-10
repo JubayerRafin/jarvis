@@ -16,6 +16,9 @@ from .notifier import Buttons, split_message
 log = logging.getLogger(__name__)
 
 COMMAND_MENU = [
+    BotCommand("today", "Today's plan, deadlines and what is waiting"),
+    BotCommand("agenda", "Events for the next days: /agenda 14"),
+    BotCommand("remind", "Reminder: /remind 19:00 call home"),
     BotCommand("tasks", "Open and recent tasks"),
     BotCommand("status", "Task detail: /status <id>"),
     BotCommand("spend", "Spend this month"),
@@ -101,6 +104,20 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
             (c.args or [""])[0], (c.args or ["", "read"])[1] if len(c.args or []) > 1 else "read"),
         "plugin_revoke": lambda c: boss.plugin_revoke((c.args or [""])[0]),
     }
+    if boss.schedule is not None:
+        sched = boss.schedule
+        routes.update({
+            "today": lambda c: sched.today(),
+            "agenda": lambda c: sched.agenda(_str_arg(c, 0)),
+            "event": lambda c: sched.add_event(list(c.args or []), "event"),
+            "deadline": lambda c: sched.add_event(list(c.args or []), "deadline"),
+            "remind": lambda c: sched.remind(list(c.args or [])),
+            "reminders": lambda c: sched.reminders(),
+            "unremind": lambda c: sched.unremind(_int_arg(c)),
+            "briefing": lambda c: sched.briefing_setting(_str_arg(c, 0)),
+            "move_event": lambda c: sched.move_event(list(c.args or [])),
+            "cancel_event": lambda c: sched.cancel_event(_int_arg(c)),
+        })
     for name, fn in routes.items():
         app.add_handler(CommandHandler(name, command(fn), filters=only_owner))
 
