@@ -17,8 +17,8 @@ until approved. Each plug-in is added only after approval, read-only first.
 
 - [x] Groundwork: worker routing, scheduler for timed jobs, model override (`use opus`, `/tier`), per-role tiers, per-agent caps
 
-- [ ] Fiverr agent, draft-only (bids, gig/profile edits, buyer replies). Never sends.
-- [ ] Student-projects team (one project at a time)
+- [x] Fiverr agent, draft-only (offers, gig/profile text, buyer replies) with on-platform rule checks. Never sends.
+- [ ] Project team: a small professional developer team (one project at a time)
 - [x] Research team for any topic: lead + parallel readers, web and paper search plug-ins, cited reports, novelty checks newest to oldest (TransformX is one use)
 - [x] Schedule manager (daily plan, deadlines, reminders, morning briefing; Google Calendar behind a plug-in, local fallback first)
 - [x] GitHub manager (issues as tasks, branches, draft PRs only, CI status, portfolio updates). GitHub backup comes with Phase 3 auto-backup.

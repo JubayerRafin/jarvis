@@ -16,10 +16,10 @@ You ── Telegram ── Boss ─┬─ Task queue      (SQLite: status, owner
                          ├─ Budget gate     (monthly cap, 70% / 90% warnings)
                          ├─ Plug-in layer   (off until approved, read before write)
                          ├─ Scheduler       (reminders, daily briefing)
-                         └─ Workers         (general, schedule, github, research + readers)
+                         └─ Workers         (general, schedule, github, research + readers, fiverr)
 ```
 
-Status: **Phase 1** done; **Phase 2** in progress (schedule, GitHub and research built).
+Status: **Phase 1** done; **Phase 2** in progress (schedule, GitHub, research and Fiverr drafts built).
 See [BACKLOG.md](BACKLOG.md) for what comes next.
 
 ---
@@ -251,6 +251,37 @@ engines", "what changed in EU AI rules this year?", "is my idea of X new?".
 - `/papers <keywords>`: a quick paper list, newest first, with no model and
   no cost.
 
+### Fiverr agent (drafts only)
+
+JARVIS **never logs in to Fiverr and never sends, posts or submits anything
+there.** Fiverr has no public API for sellers and prohibits unauthorised
+automation, so the agent only writes drafts that you copy and send yourself.
+
+1. Save what the agent may say about you, once:
+   `/fiverr_profile` followed by your skills, services, prices, delivery
+   times and tone (several lines are fine). It never invents experience,
+   clients or reviews beyond this profile and your notes.
+2. Paste a buyer message or request and ask, for example "draft a reply to
+   this buyer: ..." or "write an offer for this request: ...". Gig text and
+   profile bios work the same way.
+3. You get the draft as **its own message**, ready to copy, plus a short note
+   with a suggested price or delivery time. Send it yourself on Fiverr, then
+   `/draft_sent <id>` to keep track.
+
+Every draft is checked before you see it. Drafts with an email address,
+phone number, outside link, or contact or payment outside Fiverr are refused
+and rewritten. Mentions of reviews or star ratings, and text over Fiverr's
+length limits (`[fiverr]` in `config.toml`), come with a warning.
+
+| Command | What it does |
+|---|---|
+| `/fiverr_profile [text]` | Show or save your seller profile |
+| `/drafts` | Recent drafts with their status |
+| `/draft <id>` | Send a draft again as its own message, to copy |
+| `/draft_sent <id>`, `/draft_discard <id>` | Your own bookkeeping |
+
+A draft costs about $0.03-0.06 (Sonnet). The commands are free.
+
 ---
 
 ## 4. Costs and the budget
@@ -293,6 +324,7 @@ Typical prices (see `config.toml` for the exact rates):
 | GitHub doc change, e.g. a README edit | standard (Sonnet, with `use sonnet`) | about $0.05 |
 | GitHub issue or code change as a draft PR | strong (Opus) | about $0.40 |
 | Research report: Sonnet lead, 3 Haiku readers, about 9 web searches | standard + cheap | about $0.15-0.25 |
+| Fiverr draft (offer, reply, gig or profile text) | standard (Sonnet) | about $0.03-0.06 |
 | Routine task | cheap (Haiku) | about $0.002 |
 | Drafting or analysis | standard (Sonnet) | about $0.06 |
 | Hard coding or paper reasoning | strong (Opus) | about $0.40 |
@@ -396,6 +428,7 @@ jarvis/
   schedule/            local calendar, schedule service, briefing, commands, Google interface
   github/              GitHub client with guardrails, plug-in, commands
   research/            web and paper search plug-ins, reader agents, /papers
+  fiverr/              draft store, seller profile, Fiverr rule checks, commands
   attribution.py       AI-attribution rules (hooks and GitHub client)
   workers/             worker interface, tool-loop base, general and schedule workers, pool
   plugins/             plug-in registry and the example clock plug-in
