@@ -27,6 +27,8 @@ from .fiverr.commands import FiverrCommands
 from .fiverr.drafts import DraftStore
 from .github import plugin as github_plugin
 from .github.commands import GitHubCommands
+from .github.review import CodeReviewer, ReviewCommands
+from .github.review import manifest as review_manifest
 from .core.kv import KV
 from .health.backup import BackupManager
 from .health.digest import Digest, HealthCommands
@@ -89,11 +91,13 @@ class Services:
     scout: Scout | None = None
     jobs: JobTracker | None = None
     applications_helper: ApplicationHelper | None = None
+    code_reviewer: CodeReviewer | None = None
 
     def ensure_health_jobs(self) -> None:
         """Nightly backup and the daily digest check (it sends only on the configured weekday)."""
         for kind, hhmm in (("backup", self.settings.backup.time), ("digest", self.settings.digest.time),
-                           ("scout", self.settings.scout.time), ("jobwatch", self.settings.jobs.watch_time)):
+                           ("scout", self.settings.scout.time), ("jobwatch", self.settings.jobs.watch_time),
+                           ("pr_review", self.settings.code_review.auto_time)):
             hour, _, minute = hhmm.partition(":")
             self.scheduler.ensure_daily(kind, int(hour), int(minute))
 
@@ -169,6 +173,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     plugins.register(scout_manifest())
     plugins.register(jobs_manifest())
     plugins.register(applications_manifest())
+    plugins.register(review_manifest())
     register_core_actions(approvals, queue, memory)
     llm = LLMClient(backend, router, budget)
     calendar = LocalCalendar(db, settings.tz, now)
@@ -247,6 +252,17 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     scheduler.register("digest", weekly_digest)
     scheduler.register("scout", daily_scout)
     scheduler.register("jobwatch", job_watch_run)
+
+    reviewer = CodeReviewer(ctx, github, plugins, KV(db, now))
+    boss.review = ReviewCommands(reviewer)
+    services.code_reviewer = reviewer
+
+    async def auto_review(job: Job, late) -> None:
+        message = await reviewer.auto_run()
+        if message:
+            await notifier.send(message)
+
+    scheduler.register("pr_review", auto_review)
     return services
 
 

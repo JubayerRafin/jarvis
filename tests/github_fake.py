@@ -30,6 +30,9 @@ class FakeGitHub:
         self.commits = 0
         self.next_pr = 7
         self.pulls: list[dict] = []
+        self.head_sha = "head-1"
+        self.pr_files = [{"filename": "app/db.py", "status": "modified", "additions": 3, "deletions": 1,
+                          "patch": "@@ -1,2 +1,4 @@\n+query = f\"SELECT * FROM users WHERE name = '{name}'\"\n"}]
 
     @property
     def transport(self) -> httpx.MockTransport:
@@ -79,13 +82,17 @@ class FakeGitHub:
             number, self.next_pr = self.next_pr, self.next_pr + 1
             self.pulls.append({**body, "number": number})
             return ok({"html_url": f"https://github.com/JubayerRafin/jarvis/pull/{number}", "number": number}, 201)
+        if m == "GET" and p.startswith(REPO + "/pulls/") and p.endswith("/files"):
+            return ok(self.pr_files)
         if m == "GET" and p.startswith(REPO + "/pulls/"):
             number = int(p.rsplit("/", 1)[1])
-            return ok({"number": number, "merged": number in self.merged})
+            return ok({"number": number, "merged": number in self.merged, "title": f"PR {number}",
+                       "body": "Adds a feature.", "draft": True, "head": {"sha": self.head_sha, "ref": "feat/x"},
+                       "html_url": f"https://github.com/{self.full_name}/pull/{number}"})
         if m == "GET" and p == REPO + "/pulls":
             return ok([{"number": 5, "title": "Add docs", "body": "Clean body", "draft": True,
                         "html_url": "https://github.com/JubayerRafin/jarvis/pull/5",
-                        "head": {"ref": "docs/add"}}])
+                        "head": {"ref": "docs/add", "sha": self.head_sha}}])
         if m == "GET" and p == REPO + "/issues":
             return ok([
                 {"number": 3, "title": "Add reminders", "body": "Need /remind", "html_url": "https://x/3",

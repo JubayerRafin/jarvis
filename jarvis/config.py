@@ -214,6 +214,17 @@ class JobsConfig(BaseModel):
         return self
 
 
+class CodeReviewConfig(BaseModel):
+    auto_repos: list[str] = Field(default_factory=list)   # repos whose open PRs are reviewed daily
+    auto_time: str = "13:00"
+    max_diff_chars: int = Field(default=60000, ge=2000)
+
+    @model_validator(mode="after")
+    def _check(self) -> "CodeReviewConfig":
+        _check_hhmm(self.auto_time, "code_review.auto_time")
+        return self
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -239,6 +250,7 @@ class Settings(BaseModel):
     digest: DigestConfig = Field(default_factory=DigestConfig)
     scout: ScoutConfig = Field(default_factory=ScoutConfig)
     jobs: JobsConfig = Field(default_factory=JobsConfig)
+    code_review: CodeReviewConfig = Field(default_factory=CodeReviewConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 

@@ -167,6 +167,11 @@ class GitHubClient:
     async def get_pull(self, repo: str, number: int) -> dict:
         return await self._req("GET", f"/repos/{self.full(repo)}/pulls/{int(number)}")
 
+    async def pull_files(self, repo: str, number: int, limit: int = 100) -> list[dict]:
+        """Changed files of a pull request with their patches."""
+        return await self._req("GET", f"/repos/{self.full(repo)}/pulls/{int(number)}/files",
+                               params={"per_page": limit})
+
     async def list_tree(self, repo: str, ref: str | None = None, limit: int = 400) -> list[str]:
         """File paths in the repository (empty list for an empty repository)."""
         full = self.full(repo)

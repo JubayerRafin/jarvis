@@ -229,5 +229,11 @@ watch_searches_per_query = 3  # web searches per saved search per run ($0.01 eac
 min_fit = 3                   # suggestions with a lower fit (1-5) are dropped
 max_queries = 5
 
+# Code reviewer. Off until /plugin_approve code_review read (needs github read).
+[code_review]
+auto_repos = []               # e.g. ["jarvis"]: open PRs here are reviewed daily when they change
+auto_time = "13:00"
+max_diff_chars = 60000        # larger diffs are cut off (the report says so)
+
 [telegram]
 max_message_chars = 3500
