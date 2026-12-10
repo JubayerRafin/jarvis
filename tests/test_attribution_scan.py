@@ -106,3 +106,28 @@ def test_push_scan_catches_commits_that_skipped_the_hook(repo):
         input=f"refs/heads/main {head} refs/heads/main {'0' * 40}\n",
         capture_output=True, text=True, cwd=repo)
     assert hook.returncode == 1 and "BLOCKED" in hook.stderr
+
+
+@needs_git
+def test_install_hooks_into_another_repo(tmp_path):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import install_hooks
+    other = tmp_path / "other"
+    other.mkdir()
+    _git(other, "init", "-q")
+    _git(other, "config", "user.name", "Jubayer")
+    _git(other, "config", "user.email", "owner@example.com")
+    installed = install_hooks.install(other)
+    assert len(installed) == 2
+    (other / "a.txt").write_text("x\n", encoding="utf-8")
+    _git(other, "add", "a.txt")
+    blocked = _git(other, "commit", "-q", "-m", BAD_MESSAGES[0], check=False)
+    assert blocked.returncode != 0 and "BLOCKED" in blocked.stderr
+    assert _git(other, "commit", "-q", "-m", "Clean message", check=False).returncode == 0
+    # Re-running is safe; a foreign hook is not overwritten without --force.
+    install_hooks.install(other)
+    (Path(installed[0])).write_text("#!/bin/sh\necho mine\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        install_hooks.install(other)
+    install_hooks.install(other, force=True)
+    assert Path(installed[0] + ".bak").exists()
