@@ -1,0 +1,31 @@
+[Unit]
+Description=JARVIS personal agent system (Telegram boss + workers)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=jarvis
+Group=jarvis
+WorkingDirectory=/opt/jarvis
+EnvironmentFile=/etc/jarvis/jarvis.env
+Environment=JARVIS_CONFIG=/opt/jarvis/config.toml
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/jarvis/.venv/bin/python -m jarvis run
+Restart=always
+RestartSec=10
+TimeoutStopSec=90
+
+# Hardening: code is read-only to the service; only data/ is writable.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/jarvis/data
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target
