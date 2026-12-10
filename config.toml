@@ -3,7 +3,7 @@
 
 [app]
 owner_name = "Jubayer"
-timezone = "UTC"            # e.g. "Asia/Dhaka"; used for the budget month
+timezone = "Asia/Seoul"     # used for the budget month, briefings and reminders
 data_dir = "data"           # relative to this file, or absolute
 db_file = "jarvis.db"
 log_dir = "data/logs"
