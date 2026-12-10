@@ -20,7 +20,8 @@ You ── Telegram ── Boss ─┬─ Task queue      (SQLite: status, owner
                                              dev team: lead, developer, reviewer, docs)
 ```
 
-Status: **Phase 1** and **Phase 2** done. See [BACKLOG.md](BACKLOG.md) for Phase 3.
+Status: **Phases 1-3** done (core, workers, system health). Phase 4 plug-ins are
+added one at a time after approval; see [BACKLOG.md](BACKLOG.md).
 See [BACKLOG.md](BACKLOG.md) for what comes next.
 
 ---
@@ -92,10 +93,12 @@ besides SSH. It keeps running when your laptop is off.
 | Live logs | `journalctl -u jarvis -f -o cat` |
 | Spend this month | `sudo bash /opt/jarvis/deploy/jarvis-cli.sh spend` |
 | Config and secrets check | `sudo bash /opt/jarvis/deploy/jarvis-cli.sh check` |
-| Backup now | `sudo bash /opt/jarvis/deploy/backup-now.sh` |
+| Backup now | `/backup_now` in Telegram, or `sudo bash /opt/jarvis/deploy/backup-now.sh` |
+| Health check now | `sudo systemctl start jarvis-health && journalctl -u jarvis-health -n 5 -o cat` |
+| When the next check runs | `systemctl list-timers jarvis-health.timer` |
 
-systemd restarts the bot automatically if it crashes (`Restart=always`) and
-starts it on boot. Tasks that were running during a restart are re-queued.
+systemd starts the bot on boot and restarts it if it crashes or hangs (see
+section 6). Tasks that were running during a restart are re-queued.
 
 ---
 
@@ -391,26 +394,72 @@ Each task also keeps an event history (`/status <id>`).
 
 ---
 
-## 6. Backup and restore
+## 6. System health and backups
 
-All state is one SQLite file: `data/jarvis.db` (tasks, memory, approvals,
-costs). Secrets live only in `/etc/jarvis/jarvis.env` and are never backed up
-with it. Automatic nightly off-server backups arrive in Phase 5.
+### Uptime
 
-**Backup:** `sudo bash /opt/jarvis/deploy/backup-now.sh` writes a verified copy
-to `data/backups/`. Copy it off the server, for example:
-`scp root@YOUR_SERVER_IP:/opt/jarvis/data/backups/jarvis-*.db .`
+- **Auto-restart:** the bot sends systemd a heartbeat every 30 seconds while
+  Telegram polling works. If it crashes (`Restart=always`) or hangs and the
+  heartbeat stops for 3 minutes (`WatchdogSec=180`), systemd restarts it.
+  After an unexpected stop you get "JARVIS restarted after an unexpected
+  stop" in Telegram.
+- **5-minute health check:** the `jarvis-health.timer` runs
+  `python -m jarvis health` as its own process. It checks the service, the
+  heartbeat, Telegram, disk space (90%) and the age of the last backup (30
+  hours). It messages you when something breaks, repeats at most hourly while
+  it lasts, and sends one "recovered" message when it is fixed.
+- **Whole server down:** nothing on the server can tell you then. Optionally
+  set `[health] ping_url` to a free dead-man's-switch check (for example
+  healthchecks.io). The health check pings it every 5 minutes, and the
+  service alerts you when the pings stop. It is off until you set it.
+- `/health` in Telegram: uptime, database size, disk, backups, next scheduled
+  jobs, open tasks and spend.
+
+### Backups
+
+All state is one SQLite database: tasks, memory, approvals, costs, calendar,
+drafts and projects. Every night at 03:00 (`[backup] time`) JARVIS writes a
+zip with a consistent snapshot of it, `config.toml` and a manifest to
+`data/backups/`. Secrets live only in `/etc/jarvis/jarvis.env` and are never
+included. The code itself is backed up as this git repository.
+
+- **Retention:** 7 daily and 4 weekly copies (`keep_daily`, `keep_weekly`).
+- **Restore test:** every 28 days (`restore_test_days`), right after the
+  backup, the newest copy is opened in a temporary folder and checked:
+  integrity, schema version, config present, and row counts. The live
+  database is never touched. You hear about it only if it fails; the weekly
+  digest shows the last result.
+- **Off-server copy (optional):** create a **private** repository, such as
+  `jarvis-backups`, with a README, share it with the GitHub token, approve
+  write access (`/plugin_approve github write`) and set
+  `[backup] github_repo = "jarvis-backups"`. Each night the newest copies are
+  committed to its `backups` branch, never `main`, as `latest.zip`,
+  `daily/<weekday>.zip` and `weekly/week-<n>.zip`. Every older copy stays in
+  git history, so nothing is deleted. JARVIS refuses to upload if the
+  repository is public.
+- Commands: `/backup_now`, `/backups`, `/restore_test`.
 
 **Restore:**
 ```bash
 sudo systemctl stop jarvis
-sudo install -o jarvis -g jarvis -m 640 jarvis-YYYYMMDD-HHMMSS.db /opt/jarvis/data/jarvis.db
+cd /tmp && unzip -o /opt/jarvis/data/backups/daily/jarvis-YYYY-MM-DD.zip jarvis.db
+sudo install -o jarvis -g jarvis -m 640 /tmp/jarvis.db /opt/jarvis/data/jarvis.db
 sudo rm -f /opt/jarvis/data/jarvis.db-wal /opt/jarvis/data/jarvis.db-shm
 sudo systemctl start jarvis
 ```
+From GitHub, download `latest.zip` from the `backups` branch of your private
+repository and use it the same way.
 
 **Rebuild a server from scratch:** create a new server, repeat section 2,
 then restore the database as above.
+
+### Weekly cost digest
+
+Every Monday at 09:00 (`[digest]`) you get spend for the last 7 days, the
+month against the cap with a forecast, spend per agent (with agent caps) and
+per model, the costliest tasks, task counts, and backup status. `/digest`
+shows it any time. The 70% and 90% cap warnings still arrive as soon as they
+happen.
 
 ---
 
@@ -475,13 +524,14 @@ jarvis/
   research/            web and paper search plug-ins, reader agents, /papers
   fiverr/              draft store, seller profile, Fiverr rule checks, commands
   devteam/             projects, milestones, approvals and commands for the dev team
+  health/              heartbeat and watchdog, health check, backups, weekly digest
   attribution.py       AI-attribution rules (hooks and GitHub client)
   workers/             worker interface, tool-loop base, general and schedule workers, pool
   plugins/             plug-in registry and the example clock plug-in
   app.py, __main__.py  wiring and entry point
 scripts/               attribution scanner, hook installer for other repos
 hooks/                 git hooks
-deploy/                setup, systemd unit, restart, update, backup, CLI
+deploy/                setup, systemd units (bot, 5-minute health timer), restart, update, backup, CLI
 tests/                 unit and smoke tests (mocked model and Telegram)
 ```
 

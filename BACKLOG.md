@@ -26,9 +26,11 @@ until approved. Each plug-in is added only after approval, read-only first.
 
 ## Phase 3: System health
 
-- [ ] Uptime monitor (VPS and bot every 5 minutes, auto-restart, Telegram alert)
-- [ ] Auto-backup (nightly; 7 daily + 4 weekly; monthly restore test; secrets excluded)
-- [ ] Weekly cost digest (spend per agent vs cap, forecast, 70% / 90% alerts)
+- [x] Uptime monitor (systemd watchdog and auto-restart, 5-minute health check, Telegram alerts, optional dead-man's switch)
+- [x] Auto-backup (nightly; 7 daily + 4 weekly; restore test every 28 days; secrets excluded; optional private GitHub copy)
+- [x] Weekly cost digest (spend per agent and model vs cap, forecast, costliest tasks, backup status)
+- [ ] Google Drive as a second off-server backup target (plug-in, after approval)
+- [ ] Encrypted backups (passphrase from the environment)
 
 ## Phase 4: Plug-ins (each only after approval)
 
