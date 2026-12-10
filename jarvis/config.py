@@ -249,6 +249,21 @@ class EmailConfig(BaseModel):
         return self
 
 
+class WebConfig(BaseModel):
+    enabled: bool = True
+    host: str = "127.0.0.1"
+    port: int = Field(default=8710, ge=1024, le=65535)
+    public: bool = False            # true when served over HTTPS by Caddy: cookies become Secure-only
+    session_days: int = Field(default=14, ge=1, le=90)
+
+    @model_validator(mode="after")
+    def _check(self) -> "WebConfig":
+        if self.host not in ("127.0.0.1", "localhost", "::1"):
+            raise ValueError("web.host must stay 127.0.0.1. For access from outside, put Caddy (HTTPS) in front "
+                             "and set web.public = true; see the README.")
+        return self
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -278,6 +293,7 @@ class Settings(BaseModel):
     portfolio: PortfolioConfig = Field(default_factory=PortfolioConfig)
     files: FilesConfig = Field(default_factory=FilesConfig)
     email: EmailConfig = Field(default_factory=EmailConfig)
+    web: WebConfig = Field(default_factory=WebConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 

@@ -254,5 +254,15 @@ max_per_run = 40
 include_body = false          # false: only sender, subject and Gmail's short preview are read
 body_chars = 1500             # if include_body: how much of each email is read
 
+# Web dashboard. Listens on the server only; open it through an SSH tunnel
+# (ssh -L 8710:127.0.0.1:8710 root@SERVER, then http://localhost:8710),
+# or put Caddy in front for HTTPS on your own domain and set public = true.
+[web]
+enabled = true
+host = "127.0.0.1"            # must stay local; Caddy provides outside access
+port = 8710
+public = false
+session_days = 14
+
 [telegram]
 max_message_chars = 3500

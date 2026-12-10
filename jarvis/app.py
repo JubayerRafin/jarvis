@@ -35,6 +35,9 @@ from .core.kv import KV
 from .health.backup import BackupManager
 from .health.digest import Digest, HealthCommands
 from .health.watchdog import Heartbeat, end_run, sd_notify, start_run
+from .web import server as web_server
+from .web.auth import WebAuth
+from .web.feed import FeedNotifier
 from .plugins import clock
 from .research import papers as papers_plugin
 from .research import web as web_plugin
@@ -171,6 +174,7 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
                    papers_transport=None, secrets: Secrets | None = None, gmail_transport=None) -> Services:
     db = db or Database(settings.db_path)
     db.migrate()
+    notifier = FeedNotifier(db, notifier, now)   # the web dashboard shows everything sent to Telegram
     queue = TaskQueue(db, now)
     router = ModelRouter(settings)
     budget = BudgetGate(db, settings.budget, settings.tz, now, agent_caps=settings.agent_caps)
@@ -360,6 +364,13 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
         beat = Heartbeat(settings.data_path, settings.health.heartbeat_seconds, lambda: app.updater.running)
         beat_task = asyncio.create_task(beat.run_forever(stop))
         services.digest.started_at = beat.started_at
+        web_runner = None
+        if settings.web.enabled:
+            auth = WebAuth(services.db, KV(services.db), notifier, settings.web.session_days)
+            try:
+                web_runner = await web_server.start(services, auth)
+            except OSError:
+                log.exception("dashboard could not start (port in use?)")
         pool_task = asyncio.create_task(services.pool.run_forever(stop))
         sched_task = asyncio.create_task(
             services.scheduler.run_forever(stop, settings.schedule.check_seconds))
@@ -372,6 +383,8 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
             pool_task.cancel()
             sched_task.cancel()
             beat_task.cancel()
+        if web_runner is not None:
+            await web_runner.cleanup()
         await app.updater.stop()
         await app.stop()
     await services.github.aclose()
