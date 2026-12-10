@@ -39,7 +39,8 @@ until approved. Each plug-in is added only after approval, read-only first.
 - [ ] Files and notes
 - [ ] Portfolio updater
 - [x] Job/internship tracker: pipeline, fit checks against a career profile, deadline reminders, follow-up nudges, twice-weekly job watch
-- [ ] Application helper (CV and tailored cover letters)
+- [x] Application helper: tailored CVs, cover letters and answers from the master CV, with an honesty check (drafts only)
+- [ ] PDF or DOCX export of application documents
 - [ ] Code reviewer
 - [ ] Docs writer
 - [ ] Calorie tracking by photo

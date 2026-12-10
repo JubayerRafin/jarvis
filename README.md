@@ -319,6 +319,35 @@ Tracks your applications, checks fit, and reminds you before deadlines. It
 | `/career_profile [text]` | Show or save your career profile |
 | `/job_watch_add <search>`, `/job_watch`, `/job_watch_remove <id>`, `/job_watch_now` | Saved searches for the job watch |
 
+### Application helper (plug-in)
+
+Tailored CVs, cover letters and answers to application questions, written
+**only from your own master CV**, as drafts you review and send yourself.
+
+1. `/plugin_approve applications read`, then save your full CV once:
+   `/cv` followed by the text (education, experience, projects, skills,
+   awards). Your career profile from the job tracker is used too.
+2. `/apply <job id>` for a tailored CV and a cover letter for a tracked job,
+   or `/apply <job id> cover|cv|answer [notes or the questions]`, or ask in
+   plain words ("write a cover letter for job 4, mention my TransformX demo").
+3. **Honesty check:** before you see anything, a cheap model compares the
+   draft with your master CV and profile and lists any claim they do not
+   support: a skill, tool, degree, employer, date, number or achievement. Such
+   a draft is refused and rewritten. Drafts that mention AI are refused too.
+4. Each document arrives as its own message to copy. The tracked job moves
+   to "applying" and gets a note pointing to the draft; its deadline
+   reminders continue until you mark it applied.
+
+| Command | What it does |
+|---|---|
+| `/cv [text]` | Show or save your master CV |
+| `/apply <job id> [cv\|cover\|both\|answer] [notes]` | Draft documents for a tracked job |
+| `/app_docs [job id]` | Application documents, optionally for one job |
+| `/draft <id>` | Send a document again as its own message |
+
+Cost: about $0.05-0.10 per job for a CV and a cover letter (Sonnet), plus
+about $0.002 per honesty check (Haiku).
+
 ### Developer team
 
 A small professional team builds one project at a time, milestone by
@@ -436,6 +465,7 @@ Typical prices (see `config.toml` for the exact rates):
 | Research scout, per topic on a day with new papers | cheap (Haiku) | about $0.002 |
 | Tracking a pasted job posting | cheap (Haiku) | about $0.002 |
 | Job watch, per saved search per run (3 web searches) | cheap (Haiku) | about $0.04 |
+| Tailored CV and cover letter for one job, with honesty checks | standard + cheap | about $0.05-0.10 |
 | Dev team: project plan | strong (Opus) | about $0.60 |
 | Dev team: one milestone with review | Opus + Sonnet | about $0.75 |
 | Dev team: small project of 4-6 milestones | mixed | about $4-6 (worst case about $15) |
@@ -591,6 +621,7 @@ jarvis/
   fiverr/              draft store, seller profile, Fiverr rule checks, commands
   devteam/             projects, milestones, approvals and commands for the dev team
   jobs/                job tracker: pipeline, deadline reminders, job watch, commands
+  applications/        application helper: master CV, honesty check, document delivery
   health/              heartbeat and watchdog, health check, backups, weekly digest
   attribution.py       AI-attribution rules (hooks and GitHub client)
   workers/             worker interface, tool-loop base, general and schedule workers, pool
