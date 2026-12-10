@@ -1,0 +1,29 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime data: database, logs, backups
+data/
+*.db
+*.db-*
+*.sqlite*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Editors and local tool settings
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db

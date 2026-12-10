@@ -1,0 +1,164 @@
+"""Configuration: one TOML file for settings, environment variables for secrets."""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass
+from datetime import timezone, tzinfo
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, Field, SecretStr, model_validator
+
+
+class AppConfig(BaseModel):
+    owner_name: str = "Owner"
+    timezone: str = "UTC"
+    data_dir: str = "data"
+    db_file: str = "jarvis.db"
+    log_dir: str = "data/logs"
+    log_level: str = "INFO"
+
+
+class ModelTier(BaseModel):
+    model: str
+    effort: str | None = None
+    max_tokens: int = Field(gt=0)
+    typical_output_tokens: int = Field(gt=0)
+    typical_calls: int = Field(default=1, ge=1)
+    refusal_fallback: str | None = None
+
+
+class ModelPrice(BaseModel):
+    """USD per million tokens."""
+
+    input: float = Field(ge=0)
+    output: float = Field(ge=0)
+    cache_write: float = Field(ge=0)
+    cache_read: float = Field(ge=0)
+    long_context_threshold: int | None = None
+    long_input: float | None = None
+    long_output: float | None = None
+
+
+class RouterConfig(BaseModel):
+    triage_tier: str = "triage"
+    default_tier: str = "cheap"
+    kind_to_tier: dict[str, str] = Field(default_factory=dict)
+
+
+class BudgetConfig(BaseModel):
+    monthly_cap_usd: float = Field(gt=0)
+    warn_at: list[float] = Field(default_factory=lambda: [0.7, 0.9])
+    ask_above_usd: float = Field(default=0.5, ge=0)
+    essential_reserve_usd: float = Field(default=2.0, ge=0)
+
+    @model_validator(mode="after")
+    def _check(self) -> "BudgetConfig":
+        for t in self.warn_at:
+            if not 0 < t < 1:
+                raise ValueError("budget.warn_at values must be between 0 and 1")
+        if self.essential_reserve_usd >= self.monthly_cap_usd:
+            raise ValueError("budget.essential_reserve_usd must be below the cap")
+        self.warn_at = sorted(self.warn_at)
+        return self
+
+
+class WorkerConfig(BaseModel):
+    concurrency: int = Field(default=1, ge=1)
+    poll_seconds: float = Field(default=2.0, gt=0)
+    max_tool_turns: int = Field(default=6, ge=1)
+
+
+class ApprovalConfig(BaseModel):
+    expiry_hours: float = Field(default=24, gt=0)
+
+
+class MemoryConfig(BaseModel):
+    context_notes: int = Field(default=5, ge=0)
+    context_max_chars: int = Field(default=2500, ge=0)
+
+
+class TelegramConfig(BaseModel):
+    max_message_chars: int = Field(default=3500, ge=200, le=4096)
+
+
+class Settings(BaseModel):
+    app: AppConfig = Field(default_factory=AppConfig)
+    budget: BudgetConfig
+    router: RouterConfig = Field(default_factory=RouterConfig)
+    models: dict[str, ModelTier]
+    prices: dict[str, ModelPrice]
+    workers: WorkerConfig = Field(default_factory=WorkerConfig)
+    approval: ApprovalConfig = Field(default_factory=ApprovalConfig)
+    memory: MemoryConfig = Field(default_factory=MemoryConfig)
+    telegram: TelegramConfig = Field(default_factory=TelegramConfig)
+    base_dir: Path = Path(".")
+
+    @model_validator(mode="after")
+    def _check_references(self) -> "Settings":
+        tiers = {self.router.triage_tier, self.router.default_tier, *self.router.kind_to_tier.values()}
+        missing = sorted(t for t in tiers if t not in self.models)
+        if missing:
+            raise ValueError(f"router refers to undefined model tiers: {missing}")
+        unpriced = sorted({m.model for m in self.models.values()} - set(self.prices))
+        if unpriced:
+            raise ValueError(f"no price configured for models: {unpriced}")
+        return self
+
+    def _resolve(self, p: str) -> Path:
+        path = Path(p)
+        return path if path.is_absolute() else (self.base_dir / path)
+
+    @property
+    def data_path(self) -> Path:
+        return self._resolve(self.app.data_dir)
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_path / self.app.db_file
+
+    @property
+    def log_path(self) -> Path:
+        return self._resolve(self.app.log_dir)
+
+    @property
+    def tz(self) -> tzinfo:
+        if self.app.timezone.upper() == "UTC":
+            return timezone.utc
+        return ZoneInfo(self.app.timezone)
+
+
+def load_settings(path: str | os.PathLike | None = None) -> Settings:
+    cfg_path = Path(path or os.environ.get("JARVIS_CONFIG") or "config.toml").resolve()
+    with open(cfg_path, "rb") as f:
+        raw = tomllib.load(f)
+    raw["base_dir"] = cfg_path.parent
+    return Settings.model_validate(raw)
+
+
+@dataclass(frozen=True)
+class Secrets:
+    """Secret values come only from the environment and are never logged."""
+
+    anthropic_api_key: SecretStr | None
+    telegram_bot_token: SecretStr | None
+    telegram_allowed_chat_id: int | None
+
+    @classmethod
+    def from_env(cls) -> "Secrets":
+        def secret(name: str) -> SecretStr | None:
+            value = os.environ.get(name, "").strip()
+            return SecretStr(value) if value else None
+
+        chat = os.environ.get("TELEGRAM_ALLOWED_CHAT_ID", "").strip()
+        try:
+            chat_id = int(chat) if chat else None
+        except ValueError as exc:
+            raise ValueError("TELEGRAM_ALLOWED_CHAT_ID must be a number") from exc
+        return cls(
+            anthropic_api_key=secret("ANTHROPIC_API_KEY"),
+            telegram_bot_token=secret("TELEGRAM_BOT_TOKEN"),
+            telegram_allowed_chat_id=chat_id,
+        )
