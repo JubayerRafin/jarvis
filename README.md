@@ -20,8 +20,8 @@ You ── Telegram ── Boss ─┬─ Task queue      (SQLite: status, owner
                                              dev team: lead, developer, reviewer, docs)
 ```
 
-Status: **Phases 1-3** done (core, workers, system health). Phase 4 plug-ins are
-added one at a time after approval; see [BACKLOG.md](BACKLOG.md).
+Status: **Phases 1-4** built (core, workers, system health, plug-ins). Every
+plug-in is off until you approve it; see [BACKLOG.md](BACKLOG.md).
 See [BACKLOG.md](BACKLOG.md) for what comes next.
 
 ---
@@ -227,6 +227,22 @@ These commands are read-only and never call a model (no cost):
 A repo can be written as `jarvis` (your account, from `[github] owner`) or
 `owner/name`.
 
+**Code reviewer, docs writer and portfolio updater (plug-ins)**
+
+- `/review_pr <repo> <number>` (`/plugin_approve code_review read`): a
+  review on Sonnet for bugs, security problems and missing tests, sent to you
+  with issues by severity. If GitHub write access is approved, you also get
+  an Approve button to post it on the pull request as a comment, written as
+  you. `[code_review] auto_repos` reviews open pull requests in those repos
+  daily, whenever they have new commits. About $0.03-0.10 per review.
+- `/docs_write <repo> [focus]` (`/plugin_approve docs_writer read`): the
+  github worker reads the repo and proposes a README and docs as a draft
+  pull request, documenting only what exists.
+- `/portfolio_update [notes]` (`/plugin_approve portfolio read`): updates the
+  Projects section of your profile README (`[portfolio] repo`, by default
+  JubayerRafin/JubayerRafin) as a draft pull request, including projects the
+  developer team finished.
+
 ### Research team
 
 Ask about any topic in plain words: "research the best open-source OCR
@@ -347,6 +363,78 @@ Tailored CVs, cover letters and answers to application questions, written
 
 Cost: about $0.05-0.10 per job for a CV and a cover letter (Sonnet), plus
 about $0.002 per honesty check (Haiku).
+
+### Study and internship prep (plug-in)
+
+`/plugin_approve prep read`. The coach uses your master CV, career profile and
+tracked jobs, and never invents experience.
+
+- `/prep <job id> [notes]`: an interview prep pack with likely technical and
+  behavioural questions, answer outlines from your real experience, topics to
+  revise, and questions to ask them. It is saved as a note, so `/search`
+  finds it.
+- `/practice <job id or topic> [n]`: a practice interview, one question at a
+  time. Answer by replying to the question; you get feedback, then the next
+  question, and a short summary at the end.
+- `/study_plan <goal, deadline, hours per week>`: a plan whose sessions go
+  straight into your calendar, avoiding clashes. They show in the morning
+  briefing and get the usual reminders.
+
+### Files and notes (plug-in)
+
+`/plugin_approve files read`, then send any document to the bot (up to 20 MB):
+PDF, Word, PowerPoint, text, Markdown, code or CSV. It is stored on the server,
+its text is indexed, and the cheap model writes a short summary with a folder
+(project, paper, fiverr, internship, study, personal, other) and tags. Add a
+caption to give it context. The summary also goes to memory, so `/search`
+and the agents find it. Files without text, such as images or scans, are
+stored but not searchable. About $0.002 per file.
+
+| Command | What it does |
+|---|---|
+| `/files [folder]` | List files |
+| `/file <id>` | Summary and details |
+| `/file_search <words>` | Full-text search with snippets |
+| `/file_move <id> <folder>` | Change the folder |
+| `/file_delete <id>` | Delete (asks for approval) |
+
+Files live in `data/files/` on the server. The nightly backup zip covers the
+database, not these files; copy `data/files/` yourself if you need them
+off-server.
+
+### Email triage (plug-in, read-only Gmail)
+
+JARVIS reads Gmail with the read-only permission and has no code that sends,
+moves, labels or deletes mail.
+
+**Connect once, on your laptop:**
+1. In Google Cloud Console create a project, enable the **Gmail API**, set up
+   the OAuth consent screen (External, add yourself as a test user), and
+   create an OAuth client of type **Desktop app**. Download its JSON.
+2. `python scripts/gmail_auth.py path/to/client_secret.json`. Your browser
+   opens and you sign in. The script writes `GMAIL_CLIENT_ID`,
+   `GMAIL_CLIENT_SECRET` and `GMAIL_REFRESH_TOKEN` into `.env` without
+   printing them.
+3. Copy those three lines to `/etc/jarvis/jarvis.env` on the server,
+   restart, and send `/plugin_approve email read`.
+
+At 08:00, 13:00 and 19:00 (`[email] check_times`) it sorts new mail matching
+`[email] query`. It skips promotions and social by default, and Haiku sorts
+everything in one cheap batch (about $0.001 per check). You get one message
+only when something needs you: emails waiting for a reply, job emails (linked
+to tracked jobs, with any interview date), Fiverr, deadlines, bills and
+personal mail. Newsletters and alerts are skipped silently.
+
+**Privacy:** only the sender, subject and Gmail's short preview are sent to
+the model, unless you set `include_body = true`. The full text of one email
+is read only when you ask for a reply draft.
+
+| Command | What it does |
+|---|---|
+| `/inbox` | Emails still waiting for you |
+| `/email_reply <id> [what to say]` | Reply draft to copy and send from Gmail (Sonnet, about $0.01-0.03) |
+| `/email_done <id>` | Clear an email from the list |
+| `/email_check` | Check now |
 
 ### Developer team
 
@@ -621,13 +709,16 @@ jarvis/
   fiverr/              draft store, seller profile, Fiverr rule checks, commands
   devteam/             projects, milestones, approvals and commands for the dev team
   jobs/                job tracker: pipeline, deadline reminders, job watch, commands
+  files/               files and notes: extraction, summaries, full-text search
+  mail/                email triage: read-only Gmail client, sorting, reply drafts
+  prep.py              study and internship prep commands (coach worker in workers/)
   applications/        application helper: master CV, honesty check, document delivery
   health/              heartbeat and watchdog, health check, backups, weekly digest
   attribution.py       AI-attribution rules (hooks and GitHub client)
   workers/             worker interface, tool-loop base, general and schedule workers, pool
   plugins/             plug-in registry and the example clock plug-in
   app.py, __main__.py  wiring and entry point
-scripts/               attribution scanner, hook installer for other repos
+scripts/               attribution scanner, hook installer, one-time Gmail sign-in
 hooks/                 git hooks
 deploy/                setup, systemd units (bot, 5-minute health timer), restart, update, backup, CLI
 tests/                 unit and smoke tests (mocked model and Telegram)

@@ -34,22 +34,22 @@ until approved. Each plug-in is added only after approval, read-only first.
 
 ## Phase 4: Plug-ins (each only after approval)
 
-- [ ] Email triage
+- [x] Email triage: read-only Gmail, three daily checks, job links, reply drafts
 - [x] Research scout: daily new papers on any watch topics (TransformX is one), ranked by the cheap model
-- [ ] Files and notes
-- [ ] Portfolio updater
+- [x] Files and notes: documents sent to the bot, summarised, full-text search (Google Drive later)
+- [x] Portfolio updater: profile README as a draft PR
 - [x] Job/internship tracker: pipeline, fit checks against a career profile, deadline reminders, follow-up nudges, twice-weekly job watch
 - [x] Application helper: tailored CVs, cover letters and answers from the master CV, with an honesty check (drafts only)
 - [ ] PDF or DOCX export of application documents
-- [ ] Code reviewer
-- [ ] Docs writer
-- [ ] Calorie tracking by photo
-- [ ] Study/internship prep
-- [ ] Reminders
+- [x] Code reviewer: PR reviews to Telegram, optional approved comment, daily auto-review
+- [x] Docs writer: README and docs as a draft PR
+- [ ] Calorie tracking by photo (not chosen)
+- [x] Study/internship prep: prep packs, practice interviews, study plans in the calendar
+- [x] Reminders (schedule manager)
 - [ ] News/paper digest (one morning message)
 - [ ] Voice notes to tasks
-- [ ] Idea capture
-- [ ] Knowledge search
+- [x] Idea capture (/note and memory)
+- [x] Knowledge search (/search over notes, task results, file summaries; /file_search)
 - [ ] External tools (Gmail, Drive/Docs, Notion) as plug-ins
 
 ## Suggested, not chosen
