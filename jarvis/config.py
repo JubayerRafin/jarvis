@@ -133,6 +133,13 @@ class FiverrConfig(BaseModel):
     message_max: int = 1500
 
 
+class DevTeamConfig(BaseModel):
+    max_milestones: int = Field(default=6, ge=1, le=12)
+    developer_turns: int = Field(default=10, ge=2)
+    review_rounds: int = Field(default=1, ge=0, le=3)
+    review_file_chars: int = Field(default=12000, ge=1000)
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -152,6 +159,7 @@ class Settings(BaseModel):
     research: ResearchConfig = Field(default_factory=ResearchConfig)
     tool_prices: ToolPrices = Field(default_factory=ToolPrices)
     fiverr: FiverrConfig = Field(default_factory=FiverrConfig)
+    devteam: DevTeamConfig = Field(default_factory=DevTeamConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 

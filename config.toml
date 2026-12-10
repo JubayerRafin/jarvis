@@ -139,6 +139,17 @@ web_fetch_tool = "web_fetch_20260318"
 [tool_prices]
 web_search_per_1000 = 10.0
 
+# Developer team: one project at a time, every change a draft PR you approve.
+[agents.devteam]
+monthly_cap_usd = 30.0
+roles = { lead = "strong", developer = "strong", reviewer = "standard", docs = "cheap" }
+
+[devteam]
+max_milestones = 6            # milestones per project plan
+developer_turns = 10          # tool rounds for the developer per milestone
+review_rounds = 1             # times the reviewer can send work back before you see it
+review_file_chars = 12000     # per file, how much the reviewer reads
+
 # Fiverr agent is draft-only. Length limits used to warn on drafts;
 # check Fiverr's current limits and edit here if they change.
 [fiverr]

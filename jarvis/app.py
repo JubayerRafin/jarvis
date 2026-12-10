@@ -21,6 +21,8 @@ from .core.memory import Memory
 from .core.queue import TaskQueue
 from .core.router import ModelRouter
 from .core.scheduler import Job, Scheduler
+from .devteam.store import ProjectStore
+from .devteam.team import DevTeam
 from .fiverr.commands import FiverrCommands
 from .fiverr.drafts import DraftStore
 from .github import plugin as github_plugin
@@ -36,6 +38,7 @@ from .schedule.commands import ScheduleCommands
 from .schedule.service import ScheduleService
 from .timeutil import parse_iso, utcnow
 from .workers.base import WorkerContext
+from .workers.devteam import DevTeamWorker
 from .workers.fiverr import FiverrWorker
 from .workers.general import GeneralWorker
 from .workers.github import GitHubWorker
@@ -67,6 +70,7 @@ class Services:
     github: github_plugin.GitHubService
     papers: papers_plugin.PaperSearch
     drafts: DraftStore
+    devteam: DevTeam
 
     def ensure_briefing(self) -> Job:
         """Create the daily briefing job the first time; keeps your /briefing setting after that."""
@@ -151,22 +155,25 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     ctx = WorkerContext(settings=settings, queue=queue, router=router, llm=llm, memory=memory,
                         approvals=approvals, plugins=plugins, notifier=notifier, now=now)
     drafts = DraftStore(db, now)
+    devteam = DevTeam(ctx, ProjectStore(db, now), github)
+    devteam.register_actions(approvals)
     workers = {"general": GeneralWorker(), "schedule": ScheduleWorker(schedule), "github": GitHubWorker(),
-               "research": ResearchWorker(), "fiverr": FiverrWorker(drafts)}
+               "research": ResearchWorker(), "fiverr": FiverrWorker(drafts), "devteam": DevTeamWorker(devteam)}
     pool = WorkerPool(ctx, budget, workers)
-    boss = Boss(ctx, budget, {name: w.description for name, w in workers.items()})
+    boss = Boss(ctx, budget, {name: w.description for name, w in workers.items() if w.routable})
     briefing = Briefing(ctx, budget, schedule)
     boss.schedule = ScheduleCommands(ctx, schedule, briefing)
     boss.github = GitHubCommands(github, plugins, queue, router)
     boss.research = ResearchCommands(paper_search, plugins)
     boss.fiverr = FiverrCommands(ctx, drafts)
+    boss.devteam = devteam
 
     async def send_briefing(job: Job, late) -> None:
         await notifier.send(await briefing.compose(settings.schedule.briefing_uses_model))
     scheduler.register("briefing", send_briefing)
 
     return Services(settings, db, queue, router, budget, approvals, memory, plugins, llm, ctx, pool, boss,
-                    calendar, scheduler, schedule, briefing, github, paper_search, drafts)
+                    calendar, scheduler, schedule, briefing, github, paper_search, drafts, devteam)
 
 
 def _install_signal_handlers(stop: asyncio.Event) -> None:

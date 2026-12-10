@@ -164,6 +164,18 @@ class GitHubClient:
         state = "failure" if failed else "pending" if running else "success" if passed else "none"
         return {"ref": ref, "state": state, "failed": failed, "running": running, "passed": passed}
 
+    async def get_pull(self, repo: str, number: int) -> dict:
+        return await self._req("GET", f"/repos/{self.full(repo)}/pulls/{int(number)}")
+
+    async def list_tree(self, repo: str, ref: str | None = None, limit: int = 400) -> list[str]:
+        """File paths in the repository (empty list for an empty repository)."""
+        full = self.full(repo)
+        ref = ref or (await self.repo(full))["default_branch"]
+        data = await self._req("GET", f"/repos/{full}/git/trees/{ref}", params={"recursive": "1"}, ok404=True)
+        if not data:
+            return []
+        return [i["path"] for i in data.get("tree", []) if i.get("type") == "blob"][:limit]
+
     async def recent_commits(self, repo: str, limit: int = 30) -> list[dict]:
         return await self._req("GET", f"/repos/{self.full(repo)}/commits", params={"per_page": limit})
 

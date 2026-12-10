@@ -33,6 +33,8 @@ GitHub: /gh_repos · /gh_issues <repo> · /gh_take <repo> <issue> · /gh_ci <rep
 Research: ask in plain words, e.g. "research X" or "is my idea Y new?" · /papers <keywords>
 Fiverr (drafts only, you send): paste a buyer message and ask for a reply · /fiverr_profile [text]
   /drafts · /draft <id> · /draft_sent <id> · /draft_discard <id>
+Dev team (one project at a time, draft PRs only): /project_new <repo> <idea> · /project
+  /project_pause · /project_resume · /project_cancel · /milestone_redo <notes> · /milestone_skip
 Memory: /note [kind] <text> · /search <words> · /forget <note id>
 Approvals: /approvals · /approve <id> · /reject <id>
 Spend: /spend
@@ -53,6 +55,7 @@ class Boss:
         self.github = None    # GitHubCommands, attached by the app
         self.research = None  # ResearchCommands, attached by the app
         self.fiverr = None    # FiverrCommands, attached by the app
+        self.devteam = None   # DevTeam, attached by the app
 
     # ---- free-text messages ----------------------------------------------
     async def handle_message(self, text: str, reply_to_message_id: int | None = None) -> None:

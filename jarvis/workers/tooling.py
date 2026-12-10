@@ -21,7 +21,7 @@ from .base import Worker, WorkerContext, WorkerOutcome
 log = logging.getLogger(__name__)
 
 # Actions that have their own dedicated tools or flows, never offered generically.
-PRIVATE_ACTION_PREFIXES = ("task.run_expensive", "plugin.", "calendar.")
+PRIVATE_ACTION_PREFIXES = ("task.run_expensive", "plugin.", "calendar.", "devteam.")
 
 BASE_PROMPT = """You are the {agent} worker in {owner}'s personal agent system. You receive one task, do it, and stop.
 

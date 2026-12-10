@@ -22,6 +22,10 @@ class FakeGitHub:
         self.default_branch = default_branch
         self.branches = {default_branch: "base-sha"}
         self.files = {"README.md": "# JARVIS\n"}
+        self.merged: set[int] = set()
+        self.commits = 0
+        self.next_pr = 7
+        self.pulls: list[dict] = []
 
     @property
     def transport(self) -> httpx.MockTransport:
@@ -45,17 +49,25 @@ class FakeGitHub:
             if name in self.branches:
                 return ok({"object": {"sha": self.branches[name]}})
             return ok({"message": "Not Found"}, 404)
-        if m == "GET" and p == REPO + "/git/commits/base-sha":
+        if m == "GET" and p.startswith(REPO + "/git/commits/"):
             return ok({"tree": {"sha": "base-tree"}})
+        if m == "GET" and p.startswith(REPO + "/git/trees/"):
+            return ok({"tree": [{"path": "README.md", "type": "blob"}, {"path": "src", "type": "tree"}]})
         if m == "POST" and p == REPO + "/git/trees":
             return ok({"sha": "new-tree"}, 201)
         if m == "POST" and p == REPO + "/git/commits":
-            return ok({"sha": "new-commit"}, 201)
+            self.commits += 1
+            return ok({"sha": "new-commit" if self.commits == 1 else f"new-commit-{self.commits}"}, 201)
         if m == "POST" and p == REPO + "/git/refs":
             self.branches[body["ref"].removeprefix("refs/heads/")] = body["sha"]
             return ok({"ref": body["ref"]}, 201)
         if m == "POST" and p == REPO + "/pulls":
-            return ok({"html_url": "https://github.com/JubayerRafin/jarvis/pull/7", "number": 7}, 201)
+            number, self.next_pr = self.next_pr, self.next_pr + 1
+            self.pulls.append({**body, "number": number})
+            return ok({"html_url": f"https://github.com/JubayerRafin/jarvis/pull/{number}", "number": number}, 201)
+        if m == "GET" and p.startswith(REPO + "/pulls/"):
+            number = int(p.rsplit("/", 1)[1])
+            return ok({"number": number, "merged": number in self.merged})
         if m == "GET" and p == REPO + "/pulls":
             return ok([{"number": 5, "title": "Add docs", "body": "Clean body", "draft": True,
                         "html_url": "https://github.com/JubayerRafin/jarvis/pull/5",

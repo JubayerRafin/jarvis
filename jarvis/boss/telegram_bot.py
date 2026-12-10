@@ -138,6 +138,23 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
         })
     if boss.research is not None:
         routes["papers"] = lambda c: boss.research.papers(" ".join(c.args or []))
+    if boss.devteam is not None:
+        team = boss.devteam
+
+        def project_new(c):
+            rest = _rest(c)
+            repo, _, idea = rest.partition(" ")
+            return team.new(repo.strip(), idea)
+
+        routes.update({
+            "project_new": project_new,
+            "project": lambda c: team.status(),
+            "project_pause": lambda c: team.pause(),
+            "project_resume": lambda c: team.resume(),
+            "project_cancel": lambda c: team.cancel(),
+            "milestone_redo": lambda c: team.redo(_rest(c)),
+            "milestone_skip": lambda c: team.skip(),
+        })
     if boss.fiverr is not None:
         fv = boss.fiverr
         routes.update({

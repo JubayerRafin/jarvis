@@ -95,7 +95,7 @@ class TaskQueue:
                priority: int = 2, tier: str = "cheap", kind: str = "routine",
                deadline: str | None = None, essential: bool = False,
                estimated_cost_usd: float | None = None, status: str = "queued",
-               question: str | None = None) -> Task:
+               question: str | None = None, cost_approved: bool = False) -> Task:
         if status not in ("queued", "needs_input"):
             raise ValueError("new tasks start as 'queued' or 'needs_input'")
         if priority not in PRIORITY_NAMES:
@@ -103,10 +103,10 @@ class TaskQueue:
         now = self._ts()
         cur = self.db.execute(
             "INSERT INTO tasks (title, description, owner_agent, status, priority, tier, kind,"
-            " essential, deadline, estimated_cost_usd, question, created_at, updated_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " essential, deadline, estimated_cost_usd, question, cost_approved, created_at, updated_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (title.strip()[:200] or "Untitled task", description, owner_agent, status, priority,
-             tier, kind, int(essential), deadline, estimated_cost_usd, question, now, now),
+             tier, kind, int(essential), deadline, estimated_cost_usd, question, int(cost_approved), now, now),
         )
         task_id = cur.lastrowid
         self.event(task_id, "created", f"status={status} tier={tier} owner={owner_agent}")

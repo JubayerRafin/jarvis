@@ -51,6 +51,7 @@ class WorkerContext:
 class Worker(ABC):
     name: str = "base"
     description: str = ""
+    routable: bool = True   # False: the boss never routes free-text tasks to this worker
     prompt_overhead_tokens: int = 1500  # system prompt, tools and memory context
 
     def estimate_input_tokens(self, task: Task) -> int:
