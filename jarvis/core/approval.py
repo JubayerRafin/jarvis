@@ -29,9 +29,10 @@ class Risk(str, Enum):
     OUTWARD = "outward"            # sends, posts or publishes something
     IRREVERSIBLE = "irreversible"  # deletes or overwrites data
     SPEND = "spend"                # spends money above the ask limit
+    SENSITIVE = "sensitive"        # changes you asked to approve, e.g. moving events
 
 
-REQUIRES_APPROVAL = frozenset({Risk.OUTWARD, Risk.IRREVERSIBLE, Risk.SPEND})
+REQUIRES_APPROVAL = frozenset({Risk.OUTWARD, Risk.IRREVERSIBLE, Risk.SPEND, Risk.SENSITIVE})
 
 Handler = Callable[[dict[str, Any]], "Awaitable[str] | str"]
 

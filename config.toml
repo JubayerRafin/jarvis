@@ -136,5 +136,13 @@ expiry_hours = 24           # unanswered approvals expire
 context_notes = 5           # notes injected into each prompt
 context_max_chars = 2500
 
+[schedule]
+briefing_time = "08:00"       # local time; change in Telegram with /briefing 07:30
+briefing_uses_model = true    # add a short suggested plan from the cheap model (~$0.002)
+event_reminder_minutes = 30   # default reminder before timed events; 0 = none
+deadline_days_ahead = 7       # deadlines shown in the briefing
+catchup_hours = 6             # skip a daily job missed by more than this (bot was down)
+check_seconds = 30            # how often due reminders are checked
+
 [telegram]
 max_message_chars = 3500

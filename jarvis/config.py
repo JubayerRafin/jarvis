@@ -88,6 +88,22 @@ class MemoryConfig(BaseModel):
     context_max_chars: int = Field(default=2500, ge=0)
 
 
+class ScheduleConfig(BaseModel):
+    briefing_time: str = "08:00"
+    briefing_uses_model: bool = True
+    event_reminder_minutes: int = Field(default=30, ge=0)
+    deadline_days_ahead: int = Field(default=7, ge=1)
+    catchup_hours: float = Field(default=6, gt=0)
+    check_seconds: float = Field(default=30, gt=0)
+
+    @model_validator(mode="after")
+    def _check_time(self) -> "ScheduleConfig":
+        hour, _, minute = self.briefing_time.partition(":")
+        if not (hour.isdigit() and minute.isdigit() and int(hour) < 24 and int(minute) < 60):
+            raise ValueError("schedule.briefing_time must be HH:MM")
+        return self
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -102,6 +118,7 @@ class Settings(BaseModel):
     workers: WorkerConfig = Field(default_factory=WorkerConfig)
     approval: ApprovalConfig = Field(default_factory=ApprovalConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
+    schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 
