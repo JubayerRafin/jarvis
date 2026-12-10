@@ -21,6 +21,8 @@ from .core.memory import Memory
 from .core.queue import TaskQueue
 from .core.router import ModelRouter
 from .core.scheduler import Job, Scheduler
+from .github import plugin as github_plugin
+from .github.commands import GitHubCommands
 from .plugins import clock
 from .plugins.registry import PluginRegistry
 from .schedule.briefing import Briefing
@@ -30,6 +32,7 @@ from .schedule.service import ScheduleService
 from .timeutil import parse_iso, utcnow
 from .workers.base import WorkerContext
 from .workers.general import GeneralWorker
+from .workers.github import GitHubWorker
 from .workers.pool import WorkerPool
 from .workers.schedule import ScheduleWorker
 
@@ -54,6 +57,7 @@ class Services:
     scheduler: Scheduler
     schedule: ScheduleService
     briefing: Briefing
+    github: github_plugin.GitHubService
 
     def ensure_briefing(self) -> Job:
         """Create the daily briefing job the first time; keeps your /briefing setting after that."""
@@ -107,7 +111,8 @@ def register_schedule_actions(approvals: ApprovalGate, schedule: ScheduleService
 
 
 def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
-                   now: Callable[[], datetime] = utcnow, db: Database | None = None) -> Services:
+                   now: Callable[[], datetime] = utcnow, db: Database | None = None,
+                   github_token: str | None = None, github_transport=None) -> Services:
     db = db or Database(settings.db_path)
     db.migrate()
     queue = TaskQueue(db, now)
@@ -117,6 +122,8 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
     memory = Memory(db, now)
     plugins = PluginRegistry(db, approvals, now)
     plugins.register(clock.build(settings.tz))
+    github = github_plugin.GitHubService(settings.github, github_token, github_transport)
+    plugins.register(github_plugin.build(github))
     register_core_actions(approvals, queue, memory)
     llm = LLMClient(backend, router, budget)
     calendar = LocalCalendar(db, settings.tz, now)
@@ -130,18 +137,19 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
 
     ctx = WorkerContext(settings=settings, queue=queue, router=router, llm=llm, memory=memory,
                         approvals=approvals, plugins=plugins, notifier=notifier, now=now)
-    workers = {"general": GeneralWorker(), "schedule": ScheduleWorker(schedule)}
+    workers = {"general": GeneralWorker(), "schedule": ScheduleWorker(schedule), "github": GitHubWorker()}
     pool = WorkerPool(ctx, budget, workers)
     boss = Boss(ctx, budget, {name: w.description for name, w in workers.items()})
     briefing = Briefing(ctx, budget, schedule)
     boss.schedule = ScheduleCommands(ctx, schedule, briefing)
+    boss.github = GitHubCommands(github, plugins, queue, router)
 
     async def send_briefing(job: Job, late) -> None:
         await notifier.send(await briefing.compose(settings.schedule.briefing_uses_model))
     scheduler.register("briefing", send_briefing)
 
     return Services(settings, db, queue, router, budget, approvals, memory, plugins, llm, ctx, pool, boss,
-                    calendar, scheduler, schedule, briefing)
+                    calendar, scheduler, schedule, briefing, github)
 
 
 def _install_signal_handlers(stop: asyncio.Event) -> None:
@@ -177,7 +185,9 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
     if secrets.anthropic_api_key is None:
         raise SystemExit("ANTHROPIC_API_KEY is not set. See .env.example.")
     notifier = TelegramNotifier(secrets.telegram_allowed_chat_id, settings.telegram.max_message_chars)
-    services = build_services(settings, AnthropicBackend(secrets.anthropic_api_key.get_secret_value()), notifier)
+    github_token = secrets.github_token.get_secret_value() if secrets.github_token else None
+    services = build_services(settings, AnthropicBackend(secrets.anthropic_api_key.get_secret_value()), notifier,
+                              github_token=github_token)
     app = build_application(token, secrets.telegram_allowed_chat_id, services.boss, notifier)
     notifier.bind(app.bot)
     async with app:
@@ -201,4 +211,5 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
             sched_task.cancel()
         await app.updater.stop()
         await app.stop()
+    await services.github.aclose()
     services.db.close()

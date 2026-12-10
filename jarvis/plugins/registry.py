@@ -20,6 +20,8 @@ class ToolSpec:
     input_schema: dict
     handler: ToolHandler
     write: bool = False   # write tools need write approval and a per-call approval
+    validate: Callable[[dict[str, Any]], None] | None = None   # raise to refuse before asking
+    summarize: Callable[[dict[str, Any]], str] | None = None   # text shown in the approval request
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,7 @@ class PluginManifest:
     name: str
     description: str
     tools: tuple[ToolSpec, ...] = field(default_factory=tuple)
+    agents: tuple[str, ...] = ()   # workers allowed to use the tools; empty = all
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,10 @@ class PluginRegistry:
         row = self.db.query_one("SELECT read_approved, write_approved FROM plugins WHERE name = ?", (name,))
         return (bool(row["read_approved"]), bool(row["write_approved"])) if row else (False, False)
 
+    def is_approved(self, name: str, level: str = "read") -> bool:
+        read_ok, write_ok = self._flags(name)
+        return write_ok if level == "write" else read_ok
+
     def approve(self, name: str, level: str) -> str:
         """Record the owner's approval. Write access requires read access first."""
         if name not in self._plugins:
@@ -108,10 +115,12 @@ class PluginRegistry:
                                     sum(not t.write for t in m.tools), sum(t.write for t in m.tools)))
         return out
 
-    def available_tools(self) -> list[tuple[str, ToolSpec]]:
-        """(plugin name, tool) pairs the owner has approved for use."""
+    def available_tools(self, agent: str | None = None) -> list[tuple[str, ToolSpec]]:
+        """(plugin name, tool) pairs the owner has approved, for this worker."""
         tools = []
         for name, manifest in self._plugins.items():
+            if manifest.agents and agent not in manifest.agents:
+                continue
             read_ok, write_ok = self._flags(name)
             for tool in manifest.tools:
                 if (tool.write and write_ok) or (not tool.write and read_ok):

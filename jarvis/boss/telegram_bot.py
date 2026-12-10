@@ -118,6 +118,15 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
             "move_event": lambda c: sched.move_event(list(c.args or [])),
             "cancel_event": lambda c: sched.cancel_event(_int_arg(c)),
         })
+    if boss.github is not None:
+        gh = boss.github
+        routes.update({
+            "gh_repos": lambda c: gh.repos(),
+            "gh_issues": lambda c: gh.issues(_str_arg(c, 0)),
+            "gh_take": lambda c: gh.take(_str_arg(c, 0), _str_arg(c, 1)),
+            "gh_ci": lambda c: gh.ci(_str_arg(c, 0), _str_arg(c, 1)),
+            "gh_audit": lambda c: gh.audit(_str_arg(c, 0)),
+        })
     for name, fn in routes.items():
         app.add_handler(CommandHandler(name, command(fn), filters=only_owner))
 

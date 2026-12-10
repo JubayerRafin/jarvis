@@ -12,6 +12,7 @@ from ..core.memory import NOTE_KINDS
 from ..core.queue import OPEN_STATUSES, InvalidTransition, TaskNotFound
 from ..core.router import estimate_tokens, short_model
 from ..plugins.registry import PluginError
+from ..github.client import GitHubError
 from ..schedule.calendar import CalendarError
 from ..workers.base import WorkerContext
 from . import triage
@@ -28,6 +29,7 @@ Model: /tier <id> <opus|sonnet|haiku|strong|standard|cheap>
 Schedule: /today · /agenda [days] · /event <when> [category] <title> · /deadline <date> [category] <title>
   /remind <when> <text> · /reminders · /unremind <id> · /briefing [HH:MM|off|now]
   /move_event <id> <when> · /cancel_event <id>   (when = YYYY-MM-DD HH:MM, YYYY-MM-DD or HH:MM)
+GitHub: /gh_repos · /gh_issues <repo> · /gh_take <repo> <issue> · /gh_ci <repo> [branch] · /gh_audit <repo>
 Memory: /note [kind] <text> · /search <words> · /forget <note id>
 Approvals: /approvals · /approve <id> · /reject <id>
 Spend: /spend
@@ -45,6 +47,7 @@ class Boss:
         # worker name -> description, shown to triage so it can route tasks
         self.agents = agents or {"general": "Any task."}
         self.schedule = None  # ScheduleCommands, attached by the app
+        self.github = None    # GitHubCommands, attached by the app
 
     # ---- free-text messages ----------------------------------------------
     async def handle_message(self, text: str, reply_to_message_id: int | None = None) -> None:
@@ -246,4 +249,5 @@ class Boss:
         return self.ctx.plugins.revoke(name)
 
 
-COMMAND_ERRORS = (TaskNotFound, InvalidTransition, ApprovalError, PluginError, CalendarError, ValueError)
+COMMAND_ERRORS = (TaskNotFound, InvalidTransition, ApprovalError, PluginError, CalendarError,
+                  GitHubError, ValueError)

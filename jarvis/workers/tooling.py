@@ -79,7 +79,7 @@ class ToolWorker(Worker):
         extras = {t.definition["name"]: t for t in self.extra_tools(ctx)}
         tools += [t.definition for t in extras.values()]
         plugin_tools = {}
-        for plugin, spec in ctx.plugins.available_tools():
+        for plugin, spec in ctx.plugins.available_tools(self.name):
             if spec.name in extras:
                 continue
             tools.append({"name": spec.name, "description": spec.description, "input_schema": spec.input_schema})
@@ -110,10 +110,18 @@ class ToolWorker(Worker):
         if name in plugin_tools:
             plugin, spec = plugin_tools[name]
             if spec.write:
+                if spec.validate is not None:
+                    try:
+                        spec.validate(args)
+                    except Exception as exc:
+                        return f"Not proposed: {exc}", True
+                summary = (spec.summarize(args) if spec.summarize is not None
+                           else f"{plugin}.{spec.name}: {json.dumps(args)[:300]}")
                 action = PluginRegistry.action_name(plugin, spec.name)
-                res = await ctx.request_approval(action, args, summary=f"{plugin}.{spec.name}: {json.dumps(args)[:300]}",
+                res = await ctx.request_approval(action, args, summary=summary,
                                                  requested_by=self.name, task_id=task.id)
-                return f"Approval #{res.approval.id} requested; not done yet.", False
+                return (f"Approval #{res.approval.id} requested. Nothing has changed on GitHub or elsewhere "
+                        "until the owner approves."), False
             out = spec.handler(args)
             if hasattr(out, "__await__"):
                 out = await out
