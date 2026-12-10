@@ -1,28 +1,107 @@
-# JARVIS
+# J.A.R.V.I.S.
 
-A personal, task-based multi-agent system controlled from Telegram.
+[![tests](https://github.com/JubayerRafin/jarvis/actions/workflows/tests.yml/badge.svg)](https://github.com/JubayerRafin/jarvis/actions/workflows/tests.yml)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3ee8ff)
+![SQLite](https://img.shields.io/badge/storage-SQLite-3ee8ff)
+![Telegram and web](https://img.shields.io/badge/interface-Telegram%20%2B%20web-3ee8ff)
 
-One **boss** agent reads your messages, asks a clarifying question when needed,
-turns work into tasks, routes each task to the cheapest model that can do it
-well, and reports back with the price of every task. Agents do one task and
-stop; nothing runs continuously. Everything risky waits for your approval, and
-a budget gate keeps total API spend under a monthly cap.
+**A personal multi-agent assistant that runs my day-to-day work from Telegram and a live web dashboard.**
+
+One boss agent reads what I ask, picks the cheapest AI model that can do the job
+well, and hands the work to a team of specialist agents: calendar, research,
+GitHub, a small developer team, job applications, Fiverr drafts and more. It asks
+me before anything risky, and it keeps total AI spend under a hard monthly cap.
+Agents work task by task and stop, so nothing burns money in the background.
+
+![JARVIS dashboard: budget gauge, live agent network, tasks and approvals](docs/screenshots/home.png)
+
+## Highlights
+
+- **A team, not a chatbot.** A boss agent routes each request to one of nine
+  specialist agents. The research team runs reader agents in parallel. The
+  developer team has a tech lead, a developer, a reviewer and a docs writer
+  that build a project milestone by milestone.
+- **Cost control built in.** Each task gets the cheapest capable model
+  (Haiku, Sonnet or Opus). Every call is priced and logged, and its
+  worst-case cost is checked against a $100 monthly cap before it is sent.
+  You get warnings at 70% and 90%, per-agent caps, and a weekly cost digest.
+- **Human in the loop.** One approval gate covers everything outward-facing,
+  irreversible or costly: nothing is sent, published, merged or deleted
+  without an explicit "yes".
+- **Safe by design.**
+  - GitHub changes are draft pull requests only; the code has no merge,
+    force-push or delete paths.
+  - Gmail is read-only, and Fiverr and email replies are drafts I send myself.
+  - Secrets live only in environment variables, and logs are redacted.
+  - The dashboard listens only locally, uses Telegram-code login and a strict
+    content security policy.
+- **Honest output.** Tailored CVs are fact-checked against my real CV.
+  Research novelty claims must be checked against recent papers first.
+- **Runs itself.** A systemd watchdog restarts the bot if it hangs. A
+  5-minute health check alerts me on Telegram. Nightly verified backups have
+  automatic restore tests.
+- **Tested.** 290+ tests run with a mocked model and mocked Telegram, GitHub,
+  Gmail and paper-search APIs, in CI on every push.
+
+## Screenshots
+
+| Money: spend against the cap, by agent and model | Job and internship pipeline |
+|---|---|
+| ![Spend dashboard](docs/screenshots/money.png) | ![Job pipeline](docs/screenshots/jobs.png) |
+| **Task detail with plain-language controls** | **Sign in with a one-time code on Telegram** |
+| ![Task detail](docs/screenshots/task.png) | ![Login](docs/screenshots/login.png) |
+
+<p align="center"><img src="docs/screenshots/mobile.png" alt="Phone layout" width="300"></p>
+
+*Screenshots use the demo's sample data. Run `python scripts/dashboard_demo.py`
+to explore it locally without any API keys.*
+
+## What it does
+
+| Area | What JARVIS does |
+|---|---|
+| **Boss** | Reads every message, answers or asks one clarifying question, routes work, reports results with their cost |
+| **Calendar** | Local calendar, deadlines, reminders, a morning briefing, clash checks; moving or cancelling events asks first |
+| **Research** | Web and paper search with parallel readers, cited reports, novelty checks for ideas, a daily new-paper scout |
+| **GitHub** | Reads repos, issues and CI; proposes draft pull requests; reviews pull requests; writes docs and the portfolio README |
+| **Dev team** | Plans a project into milestones and builds each one with code review, as draft pull requests |
+| **Career** | Job and internship tracker with fit scores and deadline reminders; tailored CVs and cover letters; interview practice |
+| **Fiverr** | Drafts offers and buyer replies within Fiverr's rules; never logs in or sends |
+| **Inbox and files** | Read-only Gmail triage with reply drafts; documents sent to the bot become searchable notes |
+| **System** | Budget gate, approval gate, memory with full-text search, plug-ins that stay off until approved, health checks, backups |
+
+## Architecture
 
 ```
-You ── Telegram ── Boss ─┬─ Task queue      (SQLite: status, owner, cost, result)
-                         ├─ Model router    (cheap / standard / strong tiers)
-                         ├─ Memory          (notes with full-text search)
-                         ├─ Approval gate   (outward / irreversible / spend)
-                         ├─ Budget gate     (monthly cap, 70% / 90% warnings)
-                         ├─ Plug-in layer   (off until approved, read before write)
-                         ├─ Scheduler       (reminders, daily briefing)
-                         └─ Workers         (general, schedule, github, research + readers, fiverr,
-                                             dev team: lead, developer, reviewer, docs)
+You ── Telegram / web ── Boss ─┬─ Task queue      (SQLite: status, owner, cost, result)
+                               ├─ Model router    (cheap / standard / strong tiers)
+                               ├─ Budget gate     (monthly cap, warnings, per-agent caps)
+                               ├─ Approval gate   (outward / irreversible / spend)
+                               ├─ Memory          (notes with full-text search)
+                               ├─ Plug-in layer   (off until approved, read before write)
+                               ├─ Scheduler       (reminders, briefing, backups, digests)
+                               └─ Agents          general, calendar, github, research (+ readers),
+                                                  dev team (lead, developer, reviewer, docs), fiverr,
+                                                  jobs, applications, coach
 ```
 
-Status: **Phases 1-4** built (core, workers, system health, plug-ins). Every
-plug-in is off until you approve it; see [BACKLOG.md](BACKLOG.md).
-See [BACKLOG.md](BACKLOG.md) for what comes next.
+**Stack:** Python 3.12 · asyncio · Anthropic API · python-telegram-bot ·
+aiohttp · SQLite with FTS5 · plain HTML, CSS and JavaScript · systemd ·
+GitHub Actions. It runs on a single small VPS.
+
+**Design choices**
+- **Task-based, not always-on.** Agents run when there is work, then stop. A
+  typical month costs about $25–50 of the $100 cap.
+- **One place for every model call.** A single client checks the budget,
+  routes the model, prices the call and logs it. No agent can bypass it.
+- **One approval gate.** Every risky action is registered with a risk level,
+  and the gate runs it at most once, only after an explicit yes, and never
+  after it expires.
+- **Read-only first.** Every outside connection is a plug-in that is off
+  until approved, read access before write access.
+
+Status: Phases 1–4 are built: core, agents, system health and plug-ins. See
+[BACKLOG.md](BACKLOG.md) for what could come next.
 
 ---
 
