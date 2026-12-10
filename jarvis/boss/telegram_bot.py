@@ -20,6 +20,7 @@ COMMAND_MENU = [
     BotCommand("agenda", "Events for the next days: /agenda 14"),
     BotCommand("remind", "Reminder: /remind 19:00 call home"),
     BotCommand("tasks", "Open and recent tasks"),
+    BotCommand("health", "System health"),
     BotCommand("status", "Task detail: /status <id>"),
     BotCommand("spend", "Spend this month"),
     BotCommand("tier", "Change a task's model: /tier <id> opus"),
@@ -154,6 +155,15 @@ def build_application(token: str, allowed_chat_id: int, boss: Boss,
             "project_cancel": lambda c: team.cancel(),
             "milestone_redo": lambda c: team.redo(_rest(c)),
             "milestone_skip": lambda c: team.skip(),
+        })
+    if boss.health is not None:
+        hc = boss.health
+        routes.update({
+            "health": lambda c: hc.health(),
+            "digest": lambda c: hc.weekly(),
+            "backup_now": lambda c: hc.backup_now(),
+            "backups": lambda c: hc.list(),
+            "restore_test": lambda c: hc.restore_test(),
         })
     if boss.fiverr is not None:
         fv = boss.fiverr

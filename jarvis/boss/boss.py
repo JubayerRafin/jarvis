@@ -35,6 +35,7 @@ Fiverr (drafts only, you send): paste a buyer message and ask for a reply · /fi
   /drafts · /draft <id> · /draft_sent <id> · /draft_discard <id>
 Dev team (one project at a time, draft PRs only): /project_new <repo> <idea> · /project
   /project_pause · /project_resume · /project_cancel · /milestone_redo <notes> · /milestone_skip
+Health: /health · /digest · /backup_now · /backups · /restore_test
 Memory: /note [kind] <text> · /search <words> · /forget <note id>
 Approvals: /approvals · /approve <id> · /reject <id>
 Spend: /spend
@@ -56,6 +57,7 @@ class Boss:
         self.research = None  # ResearchCommands, attached by the app
         self.fiverr = None    # FiverrCommands, attached by the app
         self.devteam = None   # DevTeam, attached by the app
+        self.health = None    # HealthCommands, attached by the app
 
     # ---- free-text messages ----------------------------------------------
     async def handle_message(self, text: str, reply_to_message_id: int | None = None) -> None:

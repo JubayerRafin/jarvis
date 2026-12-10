@@ -27,6 +27,10 @@ from .fiverr.commands import FiverrCommands
 from .fiverr.drafts import DraftStore
 from .github import plugin as github_plugin
 from .github.commands import GitHubCommands
+from .core.kv import KV
+from .health.backup import BackupManager
+from .health.digest import Digest, HealthCommands
+from .health.watchdog import Heartbeat, end_run, sd_notify, start_run
 from .plugins import clock
 from .research import papers as papers_plugin
 from .research import web as web_plugin
@@ -71,6 +75,14 @@ class Services:
     papers: papers_plugin.PaperSearch
     drafts: DraftStore
     devteam: DevTeam
+    backups: BackupManager | None = None
+    digest: Digest | None = None
+
+    def ensure_health_jobs(self) -> None:
+        """Nightly backup and the daily digest check (it sends only on the configured weekday)."""
+        for kind, hhmm in (("backup", self.settings.backup.time), ("digest", self.settings.digest.time)):
+            hour, _, minute = hhmm.partition(":")
+            self.scheduler.ensure_daily(kind, int(hour), int(minute))
 
     def ensure_briefing(self) -> Job:
         """Create the daily briefing job the first time; keeps your /briefing setting after that."""
@@ -172,8 +184,30 @@ def build_services(settings: Settings, backend: LLMBackend, notifier: Notifier,
         await notifier.send(await briefing.compose(settings.schedule.briefing_uses_model))
     scheduler.register("briefing", send_briefing)
 
-    return Services(settings, db, queue, router, budget, approvals, memory, plugins, llm, ctx, pool, boss,
-                    calendar, scheduler, schedule, briefing, github, paper_search, drafts, devteam)
+    services = Services(settings, db, queue, router, budget, approvals, memory, plugins, llm, ctx, pool, boss,
+                        calendar, scheduler, schedule, briefing, github, paper_search, drafts, devteam)
+    kv = KV(db, now)
+    services.backups = BackupManager(settings, db, kv, github, plugins, now)
+    services.digest = Digest(ctx, budget, services.backups, scheduler, now)
+    boss.health = HealthCommands(services.digest, services.backups)
+
+    async def nightly_backup(job: Job, late) -> None:
+        result = await services.backups.run()
+        if result.upload_error:
+            await notifier.send(f"⚠️ {result.text()}")
+        if services.backups.restore_test_due():
+            ok, message = services.backups.restore_test()
+            if not ok:
+                await notifier.send(message)
+
+    async def weekly_digest(job: Job, late) -> None:
+        local = now().astimezone(settings.tz)
+        if local.strftime("%a") == settings.digest.weekday[:3].title():
+            await notifier.send(services.digest.text())
+
+    scheduler.register("backup", nightly_backup)
+    scheduler.register("digest", weekly_digest)
+    return services
 
 
 def _install_signal_handlers(stop: asyncio.Event) -> None:
@@ -201,13 +235,19 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
         async with app:
             await app.start()
             await app.updater.start_polling()
+            sd_notify("READY=1")
+            beat = Heartbeat(settings.data_path, settings.health.heartbeat_seconds, lambda: app.updater.running)
+            beat_task = asyncio.create_task(beat.run_forever(stop))
             await stop.wait()
+            sd_notify("STOPPING=1")
+            await beat_task
             await app.updater.stop()
             await app.stop()
         return
 
     if secrets.anthropic_api_key is None:
         raise SystemExit("ANTHROPIC_API_KEY is not set. See .env.example.")
+    unclean = start_run(settings.data_path)
     notifier = TelegramNotifier(secrets.telegram_allowed_chat_id, settings.telegram.max_message_chars)
     github_token = secrets.github_token.get_secret_value() if secrets.github_token else None
     services = build_services(settings, AnthropicBackend(secrets.anthropic_api_key.get_secret_value()), notifier,
@@ -222,19 +262,30 @@ async def run_bot(settings: Settings, secrets: Secrets) -> None:
         except Exception:
             log.warning("could not set the command menu", exc_info=True)
         briefing_job = services.ensure_briefing()
-        log.info("JARVIS online", extra={"next_briefing": briefing_job.run_at})
+        services.ensure_health_jobs()
+        sd_notify("READY=1")
+        log.info("JARVIS online", extra={"next_briefing": briefing_job.run_at, "unclean_restart": unclean})
+        if unclean:
+            await notifier.send("⚠️ JARVIS restarted after an unexpected stop. It is running again; "
+                                "send /health for details.")
+        beat = Heartbeat(settings.data_path, settings.health.heartbeat_seconds, lambda: app.updater.running)
+        beat_task = asyncio.create_task(beat.run_forever(stop))
+        services.digest.started_at = beat.started_at
         pool_task = asyncio.create_task(services.pool.run_forever(stop))
         sched_task = asyncio.create_task(
             services.scheduler.run_forever(stop, settings.schedule.check_seconds))
         await stop.wait()
         log.info("shutting down")
+        sd_notify("STOPPING=1")
         try:
-            await asyncio.wait_for(asyncio.gather(pool_task, sched_task), timeout=60)
+            await asyncio.wait_for(asyncio.gather(pool_task, sched_task, beat_task), timeout=60)
         except asyncio.TimeoutError:
             pool_task.cancel()
             sched_task.cancel()
+            beat_task.cancel()
         await app.updater.stop()
         await app.stop()
     await services.github.aclose()
     await services.papers.aclose()
     services.db.close()
+    end_run(settings.data_path)
