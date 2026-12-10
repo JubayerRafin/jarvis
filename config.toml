@@ -186,5 +186,27 @@ protected_branches = ["main", "master"]  # JARVIS never writes to these or the d
 max_files_per_pr = 20
 max_file_bytes = 200000
 
+# ---- Phase 3: system health ----
+[backup]
+time = "03:00"                # nightly, local time
+keep_daily = 7
+keep_weekly = 4
+restore_test_days = 28        # a restore test runs after the backup this often
+github_repo = ""              # PRIVATE repo for off-server copies, e.g. "jarvis-backups"; empty = off
+github_branch = "backups"     # never the default branch
+
+[health]
+heartbeat_seconds = 30
+heartbeat_stale_seconds = 300 # the 5-minute check alerts if the heartbeat is older
+disk_warn_percent = 90
+backup_stale_hours = 30
+alert_repeat_minutes = 60     # repeat an ongoing problem at most this often
+service_name = "jarvis"
+ping_url = ""                 # optional dead-man's-switch URL (alerts you if the whole server is down)
+
+[digest]
+weekday = "Mon"
+time = "09:00"
+
 [telegram]
 max_message_chars = 3500

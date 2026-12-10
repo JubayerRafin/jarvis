@@ -198,6 +198,41 @@ class GitHubClient:
         return problems
 
     # ---- writes: only these exist ------------------------------------------------
+    async def commit_to_backup_branch(self, repo: str, branch: str, files: dict[str, bytes],
+                                      message: str) -> str:
+        """Commit backup files to a backups branch of a PRIVATE repository.
+
+        Fast-forward only (never forced), never the default or a protected
+        branch, and the branch name must start with "backups". Old backups
+        stay in git history, so nothing is ever deleted."""
+        full = self.full(repo)
+        info = await self.repo(full)
+        if not info.get("private"):
+            raise GitHubError(f"{full} is not private. Backups go only to a private repository.")
+        if not branch.startswith("backups"):
+            raise GitHubError("The backup branch name must start with 'backups'.")
+        self.check_branch(branch, info["default_branch"])
+        self.check_text(("commit message", message))
+        who = self.identity()
+        head = await self._req("GET", f"/repos/{full}/git/ref/heads/{branch}", ok404=True)
+        parent = (head or await self._req("GET", f"/repos/{full}/git/ref/heads/{info['default_branch']}"))["object"]["sha"]
+        base_tree = (await self._req("GET", f"/repos/{full}/git/commits/{parent}"))["tree"]["sha"]
+        entries = []
+        for path, data in files.items():
+            blob = await self._req("POST", f"/repos/{full}/git/blobs",
+                                   json={"content": base64.b64encode(data).decode(), "encoding": "base64"})
+            entries.append({"path": path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+        tree = await self._req("POST", f"/repos/{full}/git/trees", json={"base_tree": base_tree, "tree": entries})
+        commit = await self._req("POST", f"/repos/{full}/git/commits", json={
+            "message": message, "tree": tree["sha"], "parents": [parent], "author": who, "committer": who})
+        if head:
+            await self._req("PATCH", f"/repos/{full}/git/refs/heads/{branch}",
+                            json={"sha": commit["sha"], "force": False})
+        else:
+            await self._req("POST", f"/repos/{full}/git/refs",
+                            json={"ref": f"refs/heads/{branch}", "sha": commit["sha"]})
+        return commit["sha"]
+
     def validate_issue(self, title: str, body: str) -> None:
         if not title.strip():
             raise GitHubError("An issue needs a title.")

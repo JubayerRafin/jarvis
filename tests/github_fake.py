@@ -17,7 +17,11 @@ REPO = "/repos/JubayerRafin/jarvis"
 
 
 class FakeGitHub:
-    def __init__(self, default_branch: str = "main") -> None:
+    def __init__(self, default_branch: str = "main", repo: str = "jarvis", private: bool = False) -> None:
+        self.repo_path = f"/repos/JubayerRafin/{repo}"
+        self.full_name = f"JubayerRafin/{repo}"
+        self.private = private
+        self.blobs: dict[str, str] = {}
         self.requests: list[tuple[str, str, object]] = []
         self.default_branch = default_branch
         self.branches = {default_branch: "base-sha"}
@@ -35,6 +39,7 @@ class FakeGitHub:
         return [(m, p) for m, p, _ in self.requests if m != "GET"]
 
     def handle(self, request: httpx.Request) -> httpx.Response:
+        REPO = self.repo_path  # noqa: N806 - shadows the module default
         body = json.loads(request.content) if request.content else None
         m, p = request.method, request.url.path
         self.requests.append((m, p, body))
@@ -43,7 +48,16 @@ class FakeGitHub:
             return ok([{"full_name": "JubayerRafin/jarvis", "private": False, "description": "agents",
                         "pushed_at": "2026-12-11T00:00:00Z"}])
         if m == "GET" and p == REPO:
-            return ok({"full_name": "JubayerRafin/jarvis", "default_branch": self.default_branch})
+            return ok({"full_name": self.full_name, "default_branch": self.default_branch,
+                       "private": self.private})
+        if m == "POST" and p == REPO + "/git/blobs":
+            sha = f"blob-{len(self.blobs) + 1}"
+            self.blobs[sha] = body["content"]
+            return ok({"sha": sha}, 201)
+        if m == "PATCH" and p.startswith(REPO + "/git/refs/heads/"):
+            assert body.get("force") is False, "backups never force-push"
+            self.branches[p.split("/heads/", 1)[1]] = body["sha"]
+            return ok({"object": {"sha": body["sha"]}})
         if m == "GET" and p.startswith(REPO + "/git/ref/heads/"):
             name = p.split("/heads/", 1)[1]
             if name in self.branches:

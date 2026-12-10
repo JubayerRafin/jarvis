@@ -140,6 +140,48 @@ class DevTeamConfig(BaseModel):
     review_file_chars: int = Field(default=12000, ge=1000)
 
 
+def _check_hhmm(value: str, name: str) -> None:
+    hour, _, minute = value.partition(":")
+    if not (hour.isdigit() and minute.isdigit() and int(hour) < 24 and int(minute) < 60):
+        raise ValueError(f"{name} must be HH:MM")
+
+
+class BackupConfig(BaseModel):
+    time: str = "03:00"
+    keep_daily: int = Field(default=7, ge=1)
+    keep_weekly: int = Field(default=4, ge=0)
+    restore_test_days: int = Field(default=28, ge=1)
+    github_repo: str = ""          # private repo for off-server copies; empty = off
+    github_branch: str = "backups"
+
+    @model_validator(mode="after")
+    def _check(self) -> "BackupConfig":
+        _check_hhmm(self.time, "backup.time")
+        return self
+
+
+class HealthConfig(BaseModel):
+    heartbeat_seconds: float = Field(default=30, gt=0)
+    heartbeat_stale_seconds: float = Field(default=300, gt=0)
+    disk_warn_percent: float = Field(default=90, gt=0, le=100)
+    backup_stale_hours: float = Field(default=30, gt=0)
+    alert_repeat_minutes: float = Field(default=60, gt=0)
+    service_name: str = "jarvis"
+    ping_url: str = ""             # optional external dead-man's-switch URL; empty = off
+
+
+class DigestConfig(BaseModel):
+    weekday: str = "Mon"
+    time: str = "09:00"
+
+    @model_validator(mode="after")
+    def _check(self) -> "DigestConfig":
+        _check_hhmm(self.time, "digest.time")
+        if self.weekday[:3].title() not in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"):
+            raise ValueError("digest.weekday must be Mon..Sun")
+        return self
+
+
 class TelegramConfig(BaseModel):
     max_message_chars: int = Field(default=3500, ge=200, le=4096)
 
@@ -160,6 +202,9 @@ class Settings(BaseModel):
     tool_prices: ToolPrices = Field(default_factory=ToolPrices)
     fiverr: FiverrConfig = Field(default_factory=FiverrConfig)
     devteam: DevTeamConfig = Field(default_factory=DevTeamConfig)
+    backup: BackupConfig = Field(default_factory=BackupConfig)
+    health: HealthConfig = Field(default_factory=HealthConfig)
+    digest: DigestConfig = Field(default_factory=DigestConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     base_dir: Path = Path(".")
 

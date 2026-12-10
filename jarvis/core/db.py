@@ -73,6 +73,15 @@ class Database:
             else:
                 self.conn.execute("COMMIT")
 
+    def backup_to(self, path: str | Path) -> None:
+        """Consistent snapshot of the live database into a new file."""
+        target = sqlite3.connect(str(path))
+        try:
+            with self._lock:
+                self.conn.backup(target)
+        finally:
+            target.close()
+
     def execute(self, sql: str, params: Sequence[Any] = ()) -> sqlite3.Cursor:
         with self._lock:
             return self.conn.execute(sql, params)
