@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks pushes containing AI attribution in messages, identities or added lines.
+. "$(dirname "$0")/_python.sh"
+exec "$PYTHON" "$SCAN" pre-push

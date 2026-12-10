@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks commits whose message credits an AI assistant.
+. "$(dirname "$0")/_python.sh"
+exec "$PYTHON" "$SCAN" message "$1"
