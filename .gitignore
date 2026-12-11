@@ -5,6 +5,9 @@
 *.pem
 *.key
 
+# Server-only settings
+config.local.toml
+
 # Runtime data: database, logs, backups
 data/
 *.db

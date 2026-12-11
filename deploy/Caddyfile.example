@@ -3,7 +3,8 @@
 # 2. sudo apt install -y caddy
 # 3. Copy this file to /etc/caddy/Caddyfile, replace the domain, then:
 #    sudo ufw allow 80,443/tcp && sudo systemctl reload caddy
-# 4. In config.toml set [web] public = true (Secure-only cookies) and restart JARVIS.
+# 4. Turn on Secure-only cookies without touching git, then restart JARVIS:
+#    printf '[web]\npublic = true\n' > /opt/jarvis/config.local.toml
 # Caddy gets and renews the HTTPS certificate automatically.
 
 jarvis.example.com {

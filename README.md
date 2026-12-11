@@ -215,7 +215,9 @@ ssh -L 8710:127.0.0.1:8710 root@YOUR_SERVER_IP
 then browse to http://localhost:8710 while that SSH session is open.
 
 **Optional, on your own domain with HTTPS:** see `deploy/Caddyfile.example`
-(Caddy gets the certificate automatically), then set `[web] public = true`.
+(Caddy gets the certificate automatically), then put `[web] public = true` in
+`/opt/jarvis/config.local.toml`. That file holds server-only settings, overrides
+`config.toml`, and is never committed, so `git pull` updates stay clean.
 
 **Preview the design locally** without keys, using sample data:
 `python scripts/dashboard_demo.py`, then open

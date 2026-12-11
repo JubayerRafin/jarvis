@@ -341,10 +341,22 @@ class Settings(BaseModel):
         return ZoneInfo(self.app.timezone)
 
 
+def _merge(base: dict, override: dict) -> dict:
+    out = dict(base)
+    for key, value in override.items():
+        out[key] = _merge(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
+    return out
+
+
 def load_settings(path: str | os.PathLike | None = None) -> Settings:
+    """config.toml, then config.local.toml next to it (server-only overrides, not in git)."""
     cfg_path = Path(path or os.environ.get("JARVIS_CONFIG") or "config.toml").resolve()
     with open(cfg_path, "rb") as f:
         raw = tomllib.load(f)
+    local = cfg_path.with_name("config.local.toml")
+    if local.exists():
+        with open(local, "rb") as f:
+            raw = _merge(raw, tomllib.load(f))
     raw["base_dir"] = cfg_path.parent
     return Settings.model_validate(raw)
 
